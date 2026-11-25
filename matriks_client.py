@@ -5,7 +5,6 @@ import logging
 import ssl
 import time
 from dataclasses import dataclass
-from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -18,29 +17,6 @@ class SourceResult:
     content: bytes | None
     details: dict
     error: DashboardError | None = None
-
-
-def read_fixture(path: Path, max_bytes: int) -> SourceResult:
-    start = time.perf_counter()
-    details = {"type": "fixture", "path": str(path), "http_status": None,
-               "retry_count": 0, "attempts": [], "output_code": "OK"}
-    try:
-        with path.open("rb") as handle:
-            content = handle.read(max_bytes + 1)
-        if len(content) > max_bytes:
-            raise DashboardError("RTF_PARSE_ERROR", f"RTF boyut sınırı aşıldı: {path}")
-        return SourceResult(content, details)
-    except OSError as exc:
-        error = DashboardError("FILE_READ_ERROR", f"Fixture okunamadı: {path}: {exc}")
-        details["output_code"] = error.code
-        details["error_message"] = str(error)
-        return SourceResult(None, details, error)
-    except DashboardError as exc:
-        details["output_code"] = exc.code
-        details["error_message"] = str(exc)
-        return SourceResult(None, details, exc)
-    finally:
-        details["duration_ms"] = round((time.perf_counter() - start) * 1000)
 
 
 def fetch_url(url: str, settings: Settings, logger: logging.Logger) -> SourceResult:

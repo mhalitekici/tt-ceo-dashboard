@@ -1,29 +1,11 @@
 .venv/
 __pycache__/
-.pytest_cache/
-.ruff_cache/
 *.pyc
-.run.lock
 *.lock
 *.csv
 *.csv.*
-.data-*.tmp
-logs/
 output/*
-!output/test/
-!output/live/
-output/test/*
-output/live/*
-!output/test/.gitkeep
-!output/live/.gitkeep
-# Vendor inputs stay local until public redistribution is explicitly authorized.
-input/*
-!input/test/
-input/test/*
-!input/test/.gitkeep
-*.rtf
-*.xml
-# Future secrets, local backups, and binary archives are never publication inputs.
+!output/.gitkeep
 .env
 .env.*
 *.pem
@@ -33,5 +15,4 @@ input/test/*
 *.bak
 *.zip
 *.7z
-*.xlsx
 backups/

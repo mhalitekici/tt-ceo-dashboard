@@ -7,7 +7,7 @@ if not exist ".venv\Scripts\python.exe" (
     popd
     exit /b 2
 )
-".venv\Scripts\python.exe" "main.py" --mode live
+".venv\Scripts\python.exe" -B -X utf8 "main.py"
 set "DASHBOARD_EXIT_CODE=%ERRORLEVEL%"
 popd
 exit /b %DASHBOARD_EXIT_CODE%

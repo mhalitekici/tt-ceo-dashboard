@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Türk Telekom CEO Dashboard piyasa göstergeleri">
+  <title>Türk Telekom · Piyasa Göstergeleri</title>
+  <link rel="stylesheet" href="ticker.css">
+  <script type="module" src="ticker.js"></script>
+</head>
+<body>
+  <main class="market-ticker" aria-label="Piyasa göstergeleri">
+    <div class="market-heading">
+      <span class="market-eyebrow sr-only">TÜRK TELEKOM</span>
+      <h1 class="sr-only">Piyasalar</h1>
+      <p id="data-status" class="data-status" role="status" aria-atomic="true">Veriler yükleniyor…</p>
+    </div>
+    <div id="market-viewport" class="market-viewport" tabindex="0" aria-label="Piyasa bandı. Odaklandığınızda durur; sol ve sağ oklarla göstergeler arasında gezinebilirsiniz.">
+      <div id="market-track" class="market-track"></div>
+      <p id="empty-status" class="empty-status">Piyasa verileri bekleniyor.</p>
+    </div>
+    <div class="market-controls" aria-label="Piyasa bandı kontrolleri">
+      <button id="pause-button" type="button" aria-label="Akışı duraklat" aria-pressed="false" title="Akışı duraklat" disabled>
+        <svg id="pause-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg>
+        <svg id="play-icon" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="m9 5 10 7-10 7Z"/></svg>
+      </button>
+      <div class="step-controls">
+        <button id="previous-button" type="button" aria-label="Önceki göstergeler" title="Önceki göstergeler" disabled>‹</button>
+        <button id="next-button" type="button" aria-label="Sonraki göstergeler" title="Sonraki göstergeler" disabled>›</button>
+      </div>
+    </div>
+  </main>
+  <noscript>Piyasa göstergelerini görüntülemek için JavaScript etkin olmalıdır.</noscript>
+</body>
+</html>

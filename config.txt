@@ -1,9 +1,8 @@
-
-; UTF-8 / INI. Yollar bu dosyanın bulunduğu dizine göre çözülür.
-; Zamanlayıcı haricidir: interval_minutes değişikliği Windows görevini değiştirmez.
+; TT CEO Dashboard - onerilen DEV esikleri, is birimi onayi gerektirir.
+; UTF-8 / INI. Yalnizca LIVE. Yollar config.txt'nin bulundugu dizine gore cozulur.
+; Zamanlama Windows Task Scheduler tarafindan yonetilir.
 
 [GENERAL]
-interval_minutes = 15
 timezone = Europe/Istanbul
 timeout_seconds = 30
 max_retries = 3
@@ -11,28 +10,26 @@ retry_delay_seconds = 5
 max_source_bytes = 10000000
 
 [OUTPUT]
-test_directory = output/test
-live_directory = output/live
-operational_filename = operational.csv
-data_filename = data_output.csv
+directory = output
+operational_filename = operation_log.csv
+data_filename = borsa_data_output.csv
 
-[VALIDATION]
-test_allow_nan = true
-; LIVE güvenlik ayarları değiştirilmemelidir.
-live_allow_nan = false
-preserve_last_success = true
+; required=false sorguyu kapatmaz; gostergeleri kaldirmak icin ilgili bolumu silin.
+; Temel sayisal ve pozitif fiyat kontrolleri her zaman aktiftir.
+; Asagidaki esikler kurumsal/onayli fiyat limitleri degildir; DEV icin oneri esiklerdir.
+; min_value/max_value: fiyat/deger sinirlari (esitlik gecerli).
+; max_daily_change_percent: donusturulmus gunluk yuzdenin mutlak siniri.
+; max_jump_percent: son basarili CSV'deki fiyat ile yeni fiyat arasindaki mutlak yuzde fark.
+; Onceki basarili CSV eskiyse (or. uzun kesinti) jump esigi yanlis alarm uretebilir.
 
 [XML]
 root_tag = dataveri
 record_path = ./data
 symbol_field = sembol
-source_date_field = tarih
-; Gösterge bölümlerinde XML alanları gerektiğinde ezilebilir.
 
 [INDICATOR:USD]
 required = true
 url = https://web.matriksdata.com/FinanceDataCenter/DataXML/OnlineDBMatriks.aspx?PiyasaKod=3
-test_file = input/test/parite(1).rtf
 symbol = USDTRY
 value_field = son
 change_field = gunlukyuzde
@@ -44,11 +41,14 @@ sira = 1
 veri1 = USD
 decimal_places = 4
 change_decimal_places = 4
+min_value = 1
+max_value = 200
+max_daily_change_percent = 100
+max_jump_percent = 100
 
 [INDICATOR:EUR]
 required = true
 url = https://web.matriksdata.com/FinanceDataCenter/DataXML/OnlineDBMatriks.aspx?PiyasaKod=3
-test_file = input/test/parite(1).rtf
 symbol = EURTRY
 value_field = son
 change_field = gunlukyuzde
@@ -60,16 +60,19 @@ sira = 2
 veri1 = EUR
 decimal_places = 4
 change_decimal_places = 4
+min_value = 1
+max_value = 200
+max_daily_change_percent = 100
+max_jump_percent = 100
 
 [INDICATOR:USD_EUR]
 required = true
 url = https://web.matriksdata.com/FinanceDataCenter/DataXML/OnlineDBMatriks.aspx?PiyasaKod=3
-test_file = input/test/parite(1).rtf
 symbol = EURUSD
 value_field = son
 change_field = gunlukyuzde
 change_meaning = daily_percent
-; EUR/USD değerinden USD/EUR hesaplanır.
+; EUR/USD'den USD/EUR uretilir; esikler DONUSMUS USD/EUR degerine uygulanir.
 transform = reciprocal
 tip = doviz
 yerlesim = altbar
@@ -77,11 +80,14 @@ sira = 3
 veri1 = USD/EUR
 decimal_places = 4
 change_decimal_places = 4
+min_value = 0.1
+max_value = 10
+max_daily_change_percent = 100
+max_jump_percent = 100
 
 [INDICATOR:GR_ALTIN]
 required = true
 url = https://web.matriksdata.com/FinanceDataCenter/DataXML/OnlineDBMatriks.aspx?PiyasaKod=3
-test_file = input/test/parite(1).rtf
 symbol = GLDGR
 value_field = son
 change_field = gunlukyuzde
@@ -93,13 +99,17 @@ sira = 4
 veri1 = GR ALTIN
 decimal_places = 2
 change_decimal_places = 4
+min_value = 100
+max_value = 100000
+max_daily_change_percent = 100
+max_jump_percent = 100
 
 [INDICATOR:BIST_100]
 required = true
-; Matriks tarafından doğrulanan PiyasaKod=27.
-; XML'de XU100 sembolü ve fiyat/değişim alanları doğrulandı.
+; BIST 100 endeksi icin pay senetlerindeki taban/tavan marji birebir gecmez.
+; min_value=1 gecici gevsek alt sinirdir: kaynak binlik/ondalik formati VM uzerinde teyit edilmeli.
+; Mevcut DelayDB uc noktasi korunmustur; yetkili VM'de dogrulanmalidir.
 url = https://web.matriksdata.com/FinanceDataCenter/DataXML/DelayDBMatriks.aspx?PiyasaKod=27
-test_file = input/test/bist(1).rtf
 symbol = XU100
 value_field = son
 change_field = gunlukyuzde
@@ -111,11 +121,15 @@ sira = 5
 veri1 = BIST 100
 decimal_places = 2
 change_decimal_places = 4
+min_value = 1
+max_value = 100000
+max_daily_change_percent = 15
+max_jump_percent = 20
 
 [INDICATOR:TTKOM]
 required = true
+; Hisse pazari marji %10 varsayilmamali; %25 limiti DEV anomali esigidir.
 url = https://web.matriksdata.com/FinanceDataCenter/DataXML/DelayDBMatriks.aspx?PiyasaKod=4
-test_file = input/test/bist(1).rtf
 symbol = TTKOM
 value_field = son
 change_field = gunlukyuzde
@@ -127,11 +141,14 @@ sira = 6
 veri1 = TTKOM
 decimal_places = 2
 change_decimal_places = 4
+min_value = 0.01
+max_value = 10000
+max_daily_change_percent = 15
+max_jump_percent = 20
 
 [INDICATOR:TCELL]
 required = true
 url = https://web.matriksdata.com/FinanceDataCenter/DataXML/DelayDBMatriks.aspx?PiyasaKod=4
-test_file = input/test/bist(1).rtf
 symbol = TCELL
 value_field = son
 change_field = gunlukyuzde
@@ -143,24 +160,7 @@ sira = 7
 veri1 = TCELL
 decimal_places = 2
 change_decimal_places = 4
-
-[INDICATOR:TUFE_ENDEKSI]
-; Matriks aylık/yıllık TÜFE sağlamıyor; yalnızca endeks değeri kullanılacak.
-; BEKLENİYOR: PiyasaKod=28 burada XML yerine IP filtreleme mesajı döndürdü.
-; Yerel RTF örneklerinde eşleme yok. symbol ve value_field tahmin edilmedi.
-; Yetkili XML ile bu iki alanı doldurun; endeks zorunluysa required=true yapın.
-; required=false isteği kapatmaz; kaynak/parse hataları yine çalışmayı başarısız yapar.
-required = false
-url = https://web.matriksdata.com/FinanceDataCenter/DataXML/OnlineDBMatriks.aspx?PiyasaKod=28
-test_file =
-symbol =
-value_field =
-change_field =
-change_meaning = none
-transform = direct
-tip = ekonomi
-yerlesim = altbar
-sira = 8
-veri1 = TÜFE ENDEKSİ
-decimal_places = 2
-change_decimal_places = 4
+min_value = 0.01
+max_value = 10000
+max_daily_change_percent = 15
+max_jump_percent = 20

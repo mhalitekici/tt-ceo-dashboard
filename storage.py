@@ -5,21 +5,22 @@ import errno
 import os
 import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 from typing import TextIO
 
 from config import Settings
 from errors import DashboardError
-from processor import DATA_COLUMNS, NAN
+from processor import DATA_COLUMNS, direction
 from xml_parser import parse_decimal
 
 OPERATIONAL_COLUMNS = [
-    "execution_timestamp", "run_id", "mode", "status", "source_results", "source_count",
-    "retry_count", "duration_ms", "required_count", "valid_count", "missing_fields",
-    "output_code", "error_message", "data_output_updated",
+    "execution_timestamp", "run_id", "mode", "status", "source_results",
+    "retry_count", "duration_ms", "required_count", "valid_count",
+    "output_code", "error_message",
 ]
 
 
@@ -76,14 +77,14 @@ def _check_operational(handle: TextIO) -> None:
         handle.flush()
         os.fsync(handle.fileno())
     elif header != OPERATIONAL_COLUMNS:
-        raise OSError("Mevcut operational.csv başlığı beklenen şemayla eşleşmiyor; dosya değiştirilmedi")
+        raise OSError("Mevcut operation_log.csv başlığı beklenen şemayla eşleşmiyor; dosya değiştirilmedi")
     # Do not silently append onto an incomplete record after an interrupted write.
     handle.seek(0, os.SEEK_END)
     end = handle.tell()
     if end:
         handle.seek(end - 1)
         if handle.read(1) != "\n":
-            raise OSError("Operational dosyasının son satırı tamamlanmamış; dosya değiştirilmedi")
+            raise OSError("Operasyon kaydının son satırı tamamlanmamış; dosya değiştirilmedi")
 
 
 def prepare_operational(path: Path) -> None:
@@ -106,19 +107,49 @@ def append_operational(path: Path, record: dict) -> None:
             os.fsync(handle.fileno())
 
 
-def validate_snapshot(path: Path, settings: Settings, mode: str) -> None:
+def read_previous_values(path: Path) -> dict[str, Decimal]:
+    """Read the last published prices only when jump protection is configured."""
+    if not path.exists():
+        return {}
+    try:
+        _check_destination(path)
+        with path.open(encoding="utf-8-sig", newline="") as handle:
+            reader = csv.DictReader(handle, strict=True)
+            if reader.fieldnames != DATA_COLUMNS:
+                raise ValueError("Önceki CSV başlığı geçersiz")
+            values = {}
+            for row in reader:
+                if None in row or any(value is None for value in row.values()):
+                    raise ValueError("Önceki CSV kolon sayısı geçersiz")
+                name = row["VERI1"]
+                value = parse_decimal(row["VERI2"])
+                if not name or name in values or value <= 0:
+                    raise ValueError(f"Önceki CSV gösterge adı/değeri geçersiz: {name}")
+                values[name] = value
+            return values
+    except (OSError, UnicodeError, csv.Error, ValueError, DashboardError) as exc:
+        raise DashboardError("PREVIOUS_DATA_ERROR", f"Sıçrama karşılaştırması için önceki CSV okunamadı: {exc}") from exc
+
+
+def validate_snapshot(path: Path, settings: Settings) -> None:
     with path.open(encoding="utf-8-sig", newline="") as handle:
-        reader = csv.DictReader(handle)
+        reader = csv.DictReader(handle, strict=True)
         rows = list(reader)
-        if reader.fieldnames != DATA_COLUMNS or len(rows) != len(settings.indicators):
+        if reader.fieldnames != DATA_COLUMNS or not rows:
             raise DashboardError("FILE_WRITE_ERROR", "Geçici CSV başlığı veya satır sayısı yanlış")
+    names = [row["VERI1"] for row in rows]
+    expected = [indicator for indicator in settings.indicators if indicator.veri1 in names]
+    if len(names) != len(set(names)) or names != [item.veri1 for item in expected]:
+        raise DashboardError("FILE_WRITE_ERROR", "Geçici CSV gösterge sırası/eşleştirmesi yanlış")
+    if any(item.required and item.veri1 not in names for item in settings.indicators):
+        raise DashboardError("MISSING_REQUIRED_DATA", "Geçici CSV zorunlu gösterge içermiyor")
     timestamps = set()
-    for row, indicator in zip(rows, settings.indicators, strict=True):
+    for row, indicator in zip(rows, expected, strict=True):
         if None in row or any(value is None for value in row.values()):
             raise DashboardError("FILE_WRITE_ERROR", "Geçici CSV sütun sayısı yanlış")
-        expected = (indicator.tip, indicator.yerlesim, str(indicator.sira), indicator.veri1)
-        if tuple(row[key] for key in ("TIP", "YERLESIM", "SIRA", "VERI1")) != expected:
-            raise DashboardError("FILE_WRITE_ERROR", "Geçici CSV gösterge sırası/eşleştirmesi yanlış")
+        metadata = (indicator.tip, indicator.yerlesim, str(indicator.sira), indicator.veri1)
+        if tuple(row[key] for key in ("TIP", "YERLESIM", "SIRA", "VERI1")) != metadata:
+            raise DashboardError("FILE_WRITE_ERROR", "Geçici CSV gösterge alanları yanlış")
         timestamp = row["INSERT_TIMESTAMP"]
         try:
             if datetime.strptime(timestamp, "%d/%m/%Y %H:%M").strftime("%d/%m/%Y %H:%M") != timestamp:
@@ -126,30 +157,24 @@ def validate_snapshot(path: Path, settings: Settings, mode: str) -> None:
         except ValueError as exc:
             raise DashboardError("FILE_WRITE_ERROR", "Geçici CSV timestamp formatı yanlış") from exc
         timestamps.add(timestamp)
-        if indicator.value_only and (row["VERI3"] != NAN or row["VERI4"] != NAN):
-            raise DashboardError("INVALID_VALUE", "Değişim kullanılmayan göstergede VERI3 ve VERI4 NaN olmalıdır")
-        for key in ("VERI2", "VERI3"):
-            if row[key] == NAN and (not indicator.required or (mode == "test" and settings.test_allow_nan) or (key == "VERI3" and indicator.value_only)):
-                continue
-            try:
-                if "," in row[key]:
-                    raise DashboardError("INVALID_VALUE", "CSV ondalık ayırıcısı nokta olmalıdır")
-                parse_decimal(row[key])
-            except DashboardError as exc:
-                raise DashboardError("INVALID_VALUE", f"CSV {indicator.key}.{key}: {exc}") from exc
-        if row["VERI3"] == NAN:
-            expected_direction = NAN
-        else:
-            value = parse_decimal(row["VERI3"])
-            expected_direction = "up" if value > 0 else "down" if value < 0 else "stabil"
-        if row["VERI4"] != expected_direction:
+        if "," in row["VERI2"] or "," in row["VERI3"]:
+            raise DashboardError("INVALID_VALUE", "CSV ondalık ayırıcısı nokta olmalıdır")
+        value, change = parse_decimal(row["VERI2"]), parse_decimal(row["VERI3"])
+        if value <= 0:
+            raise DashboardError("INVALID_VALUE", f"CSV {indicator.veri1}: fiyat pozitif olmalıdır")
+        if row["VERI4"] != direction(change):
             raise DashboardError("INVALID_VALUE", "CSV yön değeri yüzde işaretiyle eşleşmiyor")
     if len(timestamps) != 1:
         raise DashboardError("FILE_WRITE_ERROR", "Geçici CSV timestamp değerleri farklı")
 
 
-def write_snapshot(path: Path, rows: list[dict[str, str]], settings: Settings, mode: str) -> None:
-    temporary = None
+def write_snapshot(
+    path: Path, rows: list[dict[str, str]], settings: Settings,
+    on_published: Callable[[], None] | None = None,
+) -> None:
+    """Publish a verified file; undo publication if its audit cannot be appended."""
+    temporary = rollback = None
+    published = False
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         _check_destination(path)
@@ -161,11 +186,34 @@ def write_snapshot(path: Path, rows: list[dict[str, str]], settings: Settings, m
             writer.writerows({**row, "INSERT_TIMESTAMP": timestamp} for row in rows)
             handle.flush()
             os.fsync(handle.fileno())
-        validate_snapshot(temporary, settings, mode)
-        # Never unlink the previous successful snapshot. Failure preserves it.
+        validate_snapshot(temporary, settings)
+        if on_published is not None and path.exists():
+            with tempfile.NamedTemporaryFile(mode="wb", prefix=".data-rollback-", suffix=".tmp", dir=path.parent, delete=False) as handle:
+                rollback = Path(handle.name)
+                handle.write(path.read_bytes())
+                handle.flush()
+                os.fsync(handle.fileno())
         os.replace(temporary, path)
-    except OSError as exc:
-        raise DashboardError("FILE_WRITE_ERROR", f"Data Output yazılamadı: {path}: {exc}") from exc
+        published = True
+        if on_published is not None:
+            on_published()
+    except (OSError, UnicodeError, csv.Error, DashboardError) as exc:
+        if published:
+            try:
+                if rollback is None:
+                    path.unlink()
+                else:
+                    os.replace(rollback, path)
+            except OSError as restore_error:
+                raise DashboardError("FILE_WRITE_ERROR", f"Operasyon kaydı ve önceki CSV geri yüklemesi başarısız: {exc}; {restore_error}") from restore_error
+        if isinstance(exc, DashboardError):
+            raise
+        raise DashboardError("FILE_WRITE_ERROR", f"Dashboard CSV/operasyon kaydı yazılamadı: {exc}") from exc
     finally:
-        if temporary is not None and temporary.exists():
-            temporary.unlink()
+        for candidate in (temporary, rollback):
+            if candidate is not None and candidate.exists():
+                try:
+                    candidate.unlink()
+                except OSError:
+                    # Cleanup must not turn an already audited publication into failure.
+                    pass

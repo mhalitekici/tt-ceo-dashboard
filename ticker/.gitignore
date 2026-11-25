@@ -1,0 +1,5 @@
+/publisher.json
+/state/
+/logs/
+/web/data/*
+!/web/data/.gitkeep
