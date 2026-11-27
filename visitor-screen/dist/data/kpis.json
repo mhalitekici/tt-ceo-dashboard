@@ -1,0 +1,192 @@
+{
+  "fast-internet": {
+    "id": "fast-internet",
+    "category": "abonelik",
+    "value": 14400000,
+    "displayValue": "14,4",
+    "unit": "milyon",
+    "title": "Yüksek hızlı Fibernet ve Hipernet abonesi",
+    "description": "14,4 M Yüksek Hızlı Fibernet ve Hipernet Abonesi",
+    "details": {},
+    "source": {
+      "file": "Yeni_KPIlar.csv",
+      "row": 1
+    }
+  },
+  "broadband": {
+    "id": "broadband",
+    "category": "abonelik",
+    "value": 15400000,
+    "displayValue": "15,4",
+    "unit": "milyon",
+    "title": "Sabit genişbant abonesi",
+    "description": "15,4 M Sabit Genişbant Abonesi",
+    "details": {},
+    "source": {
+      "file": "Yeni_KPIlar.csv",
+      "row": 2
+    }
+  },
+  "fixed-access": {
+    "id": "fixed-access",
+    "category": "abonelik",
+    "value": 17300000,
+    "displayValue": "17,3",
+    "unit": "milyon",
+    "title": "Sabit erişim hattı",
+    "description": "17,3 M Sabit Erişim Hattı",
+    "details": {},
+    "source": {
+      "file": "Yeni_KPIlar.csv",
+      "row": 3
+    }
+  },
+  "tv": {
+    "id": "tv",
+    "category": "abonelik",
+    "value": 2900000,
+    "displayValue": "2,9",
+    "unit": "milyon",
+    "title": "TV ve Tivibu Go abonesi",
+    "description": "2,9 M TV ve Tivibu Go Abonesi",
+    "details": {},
+    "source": {
+      "file": "Yeni_KPIlar.csv",
+      "row": 4
+    }
+  },
+  "mobile": {
+    "id": "mobile",
+    "category": "abonelik",
+    "value": 32200000,
+    "displayValue": "32,2",
+    "unit": "milyon",
+    "title": "Mobil abonesi",
+    "description": "32,2 M Mobil Abonesi",
+    "details": {},
+    "source": {
+      "file": "Yeni_KPIlar.csv",
+      "row": 5
+    }
+  },
+  "total": {
+    "id": "total",
+    "category": "abonelik",
+    "value": 57200000,
+    "displayValue": "57,2",
+    "unit": "milyon",
+    "title": "Hizmet verdiğimiz toplam abone",
+    "description": "Toplam 57,2 Milyon aboneye hizmet ediyoruz",
+    "details": {},
+    "source": {
+      "file": "Yeni_KPIlar.csv",
+      "row": 6
+    }
+  },
+  "fiber-homes": {
+    "id": "fiber-homes",
+    "category": "fiber",
+    "value": 34400000,
+    "displayValue": "34,4",
+    "unit": "milyon",
+    "title": "Fiber hane kapsaması",
+    "description": "34,4 M Fiber Hane Kapsaması",
+    "details": {},
+    "source": {
+      "file": "Yeni_KPIlar.csv",
+      "row": 7
+    }
+  },
+  "fiber-international": {
+    "id": "fiber-international",
+    "category": "fiber",
+    "value": 49500,
+    "displayValue": "49,5",
+    "unit": "bin km",
+    "title": "Uluslararası fiber ağı",
+    "description": "TT'nin Orta ve Doğu Avrupa, Türkiye, Orta Doğu ve Kafkaslar bölgelerinde yaklaşık 49,5 bin km Fiber Ağ",
+    "details": {
+      "regions": "Orta ve Doğu Avrupa, Türkiye, Orta Doğu ve Kafkaslar"
+    },
+    "source": {
+      "file": "Yeni_KPIlar.csv",
+      "row": 8
+    }
+  },
+  "fiber-length": {
+    "id": "fiber-length",
+    "category": "fiber",
+    "value": 550000,
+    "displayValue": "550",
+    "unit": "bin km",
+    "title": "Fiber altyapı uzunluğu",
+    "description": "550 bin km Fiber Altyapısına Sahip",
+    "details": {},
+    "source": {
+      "file": "Yeni_KPIlar.csv",
+      "row": 9
+    }
+  },
+  "first-tv": {
+    "id": "first-tv",
+    "category": "teknoloji",
+    "value": null,
+    "displayValue": null,
+    "unit": null,
+    "title": "Web TV ve IP TV öncülüğü",
+    "description": "Türkiye'nin ilk Web TV ve IP TV Uygulaması",
+    "details": {
+      "platforms": "Web TV ve IP TV"
+    },
+    "source": {
+      "file": "Yeni_KPIlar.csv",
+      "row": 10
+    }
+  },
+  "first-bundle": {
+    "id": "first-bundle",
+    "category": "teknoloji",
+    "value": null,
+    "displayValue": null,
+    "unit": null,
+    "title": "Bir arada sunulan hizmetler",
+    "description": "Türkiye'nin Sabit Telefon, Mobil, TV ve Genişbant Ürünlerini Bir Arada Sunan İlk Şirketi",
+    "details": {
+      "services": "Sabit Telefon, Mobil, TV ve Genişbant"
+    },
+    "source": {
+      "file": "Yeni_KPIlar.csv",
+      "row": 11
+    }
+  },
+  "heritage": {
+    "id": "heritage",
+    "category": "kurumsal",
+    "value": 180,
+    "displayValue": "180",
+    "unit": "yıl",
+    "title": "Yılı aşan kurumsal miras",
+    "description": "180 yılı Aşan Kurumsal Miras",
+    "details": {},
+    "source": {
+      "file": "Yeni_KPIlar.csv",
+      "row": 12
+    }
+  },
+  "workforce": {
+    "id": "workforce",
+    "category": "kurumsal",
+    "value": 31076,
+    "displayValue": "31.076",
+    "unit": "çalışan",
+    "title": "Türkiye’nin en büyük işverenlerinden biri",
+    "description": "81 İlde 31.076 Çalışan Sayısı ile Türkiye'nin En Büyük İş verenlerinden Biri",
+    "details": {
+      "cities": "81"
+    },
+    "source": {
+      "file": "Yeni_KPIlar.csv",
+      "row": 13
+    }
+  }
+}

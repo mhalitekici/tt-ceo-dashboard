@@ -1,0 +1,133 @@
+.brand-field {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  overflow: hidden;
+  background: #f7fcff;
+  pointer-events: none;
+}
+
+.brand-field > div, .fiber-color, .archive-color, .brand-band-color {
+  position: absolute;
+  pointer-events: none;
+}
+
+.field-blue {
+  inset: -16% -41% -13%;
+  background: linear-gradient(154deg, #faffff 13%, #b2e5f7 32%, #75c9f6 43%, #9be2fc 54%, #d9f5fc 66%, #418edc 83%, #0b5bb8);
+  clip-path: polygon(0 34%, 100% 0, 100% 76%, 0 99%);
+  opacity: .75;
+}
+
+.field-lagoon {
+  inset: -10% -37% -19%;
+  background: linear-gradient(158deg, #efffff 15%, #e3ffff 42%, #67e1e9 53%, #28b8df 64%, #92eef0 78%, #d0f8fa);
+  clip-path: polygon(0 65%, 100% 19%, 100% 43%, 0 94%);
+  opacity: .69;
+}
+
+.field-ice {
+  inset: -9% -31%;
+  background: linear-gradient(162deg, #fff 0 32%, #d5f2ff 46%, #75c6f1 62%, #ebfbff 86%);
+  clip-path: polygon(0 8%, 100% 0, 100% 25%, 0 47%);
+  opacity: .72;
+}
+
+.fiber-color {
+  z-index: 1;
+  inset: -23% -34% -18% -22%;
+  background:
+    linear-gradient(153deg, transparent 37%, #00538f11 51%, #1977db35 61%, transparent 65%),
+    linear-gradient(150deg, transparent 47%, #08b0c624 54%, #04bad463 62%, #0e54b229 65%, transparent 73%);
+  opacity: .85;
+  mask-image: linear-gradient(90deg, transparent, #000 13%, #000 83%, transparent);
+}
+
+.archive-color {
+  z-index: -1;
+  inset: -21% -29% -18% 0;
+  background: linear-gradient(155deg, transparent 16%, #096eb93a 43%, #009bb753 54%, #1351be29 57%, transparent 73%);
+  mask-image: linear-gradient(90deg, transparent 1%, #000 30% 86%, transparent);
+  opacity: .83;
+}
+
+.brand-band-color {
+  z-index: -1;
+  inset: 0 -26%;
+  background: linear-gradient(105deg, transparent 25%, #b1f7f58a 45%, #abdafa84 52%, transparent 67%);
+  opacity: .65;
+}
+.band-facets {
+  position: absolute;
+  inset: 50% auto auto 102%;
+  transform: translateY(-50%);
+  width: 7.2rem;
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+.masthead-plane { opacity: .62; }
+.masthead-plane-ice { opacity: .53; }
+.masthead-plane-cyan { opacity: .46; }
+
+.welcome h1, .brand-message, .heritage-copy p {
+  padding-block: .05em .14em;
+  background: linear-gradient(102deg, #061e52 33%, #066fa0 45%, #0476a9 50%, #061e52 62%);
+  background-size: 250% 100%;
+  background-position: 100% 50%;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+.heritage-copy p {
+  background-image: linear-gradient(100deg, #fff 33%, #ffdc8b 48%, #fff7d5 53%, #fff 64%);
+}
+.heritage-copy .metric-display {
+  background-image: linear-gradient(107deg, #ffe6a4 32%, #f3c76c 43%, #fff7cd 49%, #f9dc91 54%, #ffe6a4 64%);
+  background-size: 270% 100%;
+  background-position: 100% 50%;
+}
+
+:is(.signal-light, .signal-pulse, .cable-current, .cable-flare, .cable-packet, .map-bloom, .map-sweep,
+  .map-packet, .map-hub, .province-flash, .tech-flow-current, .tech-packet, .port-halo,
+  .monitor-sheen, .monitor-source, .icon-packet, .tv-play) { opacity: 0; }
+
+.signal-light, .signal-pulse, .cable-current, .cable-packet, .map-sweep, .map-packet {
+  filter: drop-shadow(0 0 4px #39e4ff) drop-shadow(0 0 8px #138eff);
+}
+
+.cable-current {
+  fill: none;
+  stroke: #aef6ff;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.cable-packet, .map-packet, .signal-pulse { fill: #e5ffff; }
+.map-hub { fill: #c6feff; filter: drop-shadow(0 0 7px #22ddff); }
+.province-flash { filter: drop-shadow(0 0 3px #70eeff); }
+.tech-flow-current { filter: drop-shadow(0 0 4px #35c3ff); }
+.tech-packet { fill: #f3ffff; filter: drop-shadow(0 0 4px #00beff) drop-shadow(0 0 8px #048dea); }
+.tv-play, .icon-packet { fill: var(--effect-color, #4fe4ff); stroke: none; }
+.person-piece { stroke: currentColor; }
+.service .icon-effect { stroke-width: 1.75; }
+.subscriber-emblem .person-piece { stroke-width: .91; }
+.corporate .icon-effect { stroke-width: 1.28; filter: drop-shadow(0 0 1px #e7b44c); }
+.technology-ports .icon-effect { stroke-width: 1.51; }
+.monitor-sheen { mix-blend-mode: screen; }
+
+html:not([data-motion="active"]) :is(
+  .signal-light, .signal-pulse, .cable-current, .cable-flare, .cable-packet, .map-bloom,
+  .map-sweep, .map-packet, .map-hub, .province-flash, .tech-flow-current, .tech-packet, .port-halo,
+  .icon-effect, .icon-packet, .tv-play, .monitor-sheen, .monitor-source, .band-facets
+) { visibility: hidden; }
+
+@media (width < 900px), (aspect-ratio < 5/4) {
+  .field-lagoon { inset-inline: -55%; opacity: .46; }
+  .fiber-color { z-index: 1; opacity: .55; }
+  .archive-color { opacity: .54; }
+}
+
+@media (forced-colors: active) {
+  .welcome h1, .brand-message, .heritage-copy p, .corporate .metric-display { -webkit-text-fill-color: CanvasText; }
+}

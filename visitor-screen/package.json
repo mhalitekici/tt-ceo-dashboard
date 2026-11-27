@@ -1,0 +1,22 @@
+{
+  "name": "tt-visitor-screen",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "npm run build && npm run preview",
+    "preview": "python -m http.server 4173 --bind 127.0.0.1 --directory dist",
+    "pretest": "npm run build",
+    "test": "node --test tests/data.test.mjs tests/screen.test.mjs",
+    "test:soak": "node tests/soak.mjs",
+    "screenshots": "node tests/screenshots.mjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "playwright": "1.65.1"
+  }
+}
