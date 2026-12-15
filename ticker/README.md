@@ -2,22 +2,12 @@
 
 Framework ve ek API sunucusu kullanmayan statik IIS modülü. Ana CSV/log sözleşmesi korunur. Publisher ana dosyaları yalnızca okur; web köküne yalnızca doğrulanmış bir CSV kopyası yazar.
 
-Kurulum: [Windows VM ve IIS kılavuzu](docs/WINDOWS_IIS.md). Doğrulama: [test ve teslim raporu](docs/TEST_REPORT.md).
-
-## Mevcut projede doğrulananlar
-
-- Çalışma kopyasında `output/` yalnızca `.gitkeep` içeriyordu. Gerçek `borsa_data_output.csv` ve `operation_log.csv` sağlanmamıştı; gerçek vendor verisi doğrulaması yapıldığı iddia edilmez.
-- `tt_ceo_ticker_preview.html` incelendi. Saydam zemin, yan yana isim/değer, altta küçük değişim, üçgen oklar, yeşil/kırmızı/mavi yön renkleri, 35px aralık ve 60px/sn akış referans alındı. Yeşil okunabilirlik için koyulaştırıldı. Sabit haberler, sahte TÜFE anlamları ve Bağlı Ortaklık satırı aktarılmadı. Referans dosya değiştirilmedi.
-- `processor.DATA_COLUMNS` sekiz kolonu tanımlar. `storage.write_snapshot` UTF-8 BOM, virgül, standart tırnaklama, CRLF, noktalı ondalık ve `Europe/Istanbul` için `GG/AA/YYYY SS:DD` zamanını yazar.
-- Mevcut yönler `up/down/stable`; ticker ayrıca büyük harfi kabul eder. Üreticinin fiyatı pozitif, değişimi sonlu sayı olarak doğrulaması ve yuvarlama davranışı korunur.
-- `main.run`, `output/.run.lock` kilidini veri toplama, CSV değiştirme, başarı logu ve hata geri dönüşü boyunca tutar. Operasyon logu ayrıca `operation_log.csv.lock` ile korunur. Kilit dosyasının bulunması aktif kilit anlamına gelmez.
-- Başarı kaydı, `storage.write_snapshot` içindeki callback ile `flush/fsync` edilerek eklenir. Audit başarısızsa önceki CSV geri alınır. Başlangıç zamanı ve CSV zamanı farklı anlarda alınır; ikisi de dakika hassasiyetindedir.
-- Çalışma kopyasında mevcut test dizini silinmişti. Git HEAD'deki eski RTF/test-mode testleri mevcut LIVE-only arayüzünden daha eskidir; ayrıntı test raporundadır. Kullanıcının önceki değişiklikleri ve silmeleri korunmuştur.
+Kurulum için [Windows VM ve IIS kılavuzu](docs/WINDOWS_IIS.md) belgesine bakın.
 
 ## Mimari ve başarı garantisi
 
 ```text
-Matriks → mevcut main.run → ana CSV + fsync edilmiş başarı kaydı
+Matriks → matriks.collector.run → ana CSV + fsync edilmiş başarı kaydı
                               ↓ aynı .run.lock altında on_committed
                     özel state/commit.json (run_id + SHA-256)
                               ↓
@@ -32,7 +22,7 @@ Matriks → mevcut main.run → ana CSV + fsync edilmiş başarı kaydı
 
 **Makbuz neden gerekli?** Yalnızca üretici kilidini almak, halen çalışan üreticiyi engeller. Süreç `os.replace` sonrasında, başarı logu öncesinde öldürülürse kilit işletim sistemi tarafından bırakılır ve diskte kesinleşmemiş CSV kalabilir. CSV'de `run_id/hash` yoktur; dakika zamanı ve satır sayısı özellikle aynı dakika içindeki iki çalışmayı güvenilir biçimde ayıramaz. Dosya değiştirilme zamanı da başarı kanıtı değildir.
 
-Bu nedenle `main.py` içindeki tek ek, varsayılanı `None` olan `on_committed` gözlemcisidir. Başarı logu diske kesinleştikten ve `write_snapshot` döndükten sonra, `.run.lock` bırakılmadan çağrılır. Gözlemci hatası başarılı toplayıcı sonucunu veya ana CSV'yi geri almaz. Normal `main.py` ve `run.bat` gözlemcisiz çalışmaya devam eder.
+`matriks.collector.run`, isteğe bağlı bir `on_committed` çağrısı kabul eder. Başarı logu diske kesinleştikten ve `write_snapshot` döndükten sonra, `.run.lock` bırakılmadan çağrılır. Gözlemci hatası başarılı toplayıcı sonucunu veya ana CSV'yi geri almaz. Normal `main.py` ve `run.bat` gözlemcisiz çalışmaya devam eder.
 
 Yeni `ticker.collect` başlatıcısı bu gözlemciyle atomik makbuz oluşturur. Publisher makbuzdaki **tam CSV baytlarının SHA-256** değeri, satır sayısı, CSV zamanı ve operasyon logundaki aynı `run_id` için tek `LIVE/success/OK` kaydını kontrol eder. Daha sonraki başarısız denemeler son sağlıklı snapshot'ın yayınlanmasını engellemez. Log tamamlanmamışsa yayın reddedilir. Güvenlik sınırı yerel NTFS ACL'leri ve mevcut üreticinin kilit protokolüdür; makbuz dijital imza değildir.
 
@@ -41,7 +31,7 @@ Yeni `ticker.collect` başlatıcısı bu gözlemciyle atomik makbuz oluşturur. 
 ## Dosya düzeni
 
 ```text
-main.py                         # isteğe bağlı başarı sonrası gözlemci
+matriks/collector.py            # XML toplama ve başarı sonrası geri çağrı
 ticker/
   contract.py                   # bağımsız, gösterge adından bağımsız doğrulama
   publisher.py                  # tek seferlik salt okunur kaynak / atomik yayın
@@ -121,4 +111,4 @@ $env:TICKER_BROWSER_PATH = 'C:\Program Files\Google\Chrome\Application\chrome.ex
 node ticker_tests/browser.mjs
 ```
 
-Bu test kendi geçici localhost HTTP sunucularını kapatır; verisi bellekte sentetiktir. IIS/TLS testi yerine geçmez. Silinmiş eski testler için isteğe bağlı tanılama: `.venv/Scripts/python.exe -B -X utf8 ticker_tests/check_legacy.py`. Testler Git'ten yalnızca geçici kopyaya çıkarılır; bu çalışma ağacındaki silmeler geri alınmaz.
+Bu test kendi geçici localhost HTTP sunucularını kapatır; verisi bellekte sentetiktir. IIS/TLS testi yerine geçmez.

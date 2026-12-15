@@ -15,8 +15,8 @@ from datetime import datetime, timezone
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from errors import DashboardError
-from storage import OPERATIONAL_COLUMNS, file_lock
+from matriks.errors import DashboardError
+from matriks.storage import OPERATIONAL_COLUMNS, file_lock
 from ticker.contract import MAX_BYTES, validate
 
 

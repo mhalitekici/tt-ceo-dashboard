@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from conftest import PROJECT, STAMP, commit, csv_bytes
-from storage import append_operational, file_lock
+from matriks.storage import append_operational, file_lock
 from ticker import publisher
 from ticker.contract import InvalidSnapshot, validate
 
@@ -142,7 +142,7 @@ def test_cross_process_os_lock_contention(paths, which):
     commit(paths)
     lock = {"publisher": paths.state_directory / "publisher.lock",
             "producer": paths.source_directory / ".run.lock", "audit": paths.audit.with_suffix(".csv.lock")}[which]
-    code = "import sys; from pathlib import Path; from storage import file_lock; from ticker.publisher import Paths,run; import json; print(json.dumps(run(Paths(*(Path(p) for p in sys.argv[1:])))))"
+    code = "import sys; from pathlib import Path; from ticker.publisher import Paths,run; import json; print(json.dumps(run(Paths(*(Path(p) for p in sys.argv[1:])))))"
     with file_lock(lock):
         process = subprocess.run([sys.executable, "-B", "-c", code, *map(str, (paths.source_directory, paths.web_root, paths.state_directory, paths.log_directory))],
                                  cwd=PROJECT, capture_output=True, text=True, encoding="utf-8", timeout=20)

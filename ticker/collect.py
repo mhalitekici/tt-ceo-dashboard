@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-import main as collector
+from matriks import collector
 from ticker.publisher import confirm_snapshot, load_paths
 
 

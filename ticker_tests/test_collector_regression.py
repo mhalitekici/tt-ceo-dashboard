@@ -5,12 +5,12 @@ from xml.etree.ElementTree import Element, SubElement, tostring
 
 import pytest
 
-import main
-from config import load_output_paths, load_settings, read_ini
-from errors import DashboardError
-from matriks_client import SourceResult
-from processor import DATA_COLUMNS, direction, reciprocal
-from storage import file_lock
+from matriks import collector as main
+from matriks.config import load_output_paths, load_settings, read_ini
+from matriks.errors import DashboardError
+from matriks.matriks_client import SourceResult
+from matriks.processor import DATA_COLUMNS, direction, reciprocal
+from matriks.storage import file_lock
 from ticker import publisher
 from ticker.contract import COLUMNS, validate
 from conftest import PROJECT

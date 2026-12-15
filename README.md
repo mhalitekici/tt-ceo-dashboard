@@ -2,6 +2,15 @@
 
 Matriks XML verilerini tek LIVE çalışmada doğrular. Tüm zorunlu göstergeler geçerliyse `output/borsa_data_output.csv` atomik olarak yenilenir. Hata durumunda son başarılı veri korunur; sonuç `output/operation_log.csv` dosyasına eklenir.
 
+## Proje yapısı
+
+- [matriks/](matriks/) XML verisini alır, gösterge doğrulamalarını yapar ve CSV dosyalarını üretir.
+- [ticker/](ticker/) doğrulanmış CSV kopyasını yayımlar. Statik arayüz `ticker/web/` altında yer alır.
+- [ticker_tests/](ticker_tests/) Matriks, yayınlama ve ticker arayüzü testlerini içerir.
+- `run.bat` ve `main.py` Matriks toplayıcısını başlatır. `config.txt` ile `output/` proje kökündedir.
+
+Ticker kurulumu ve başlatıcıları için [ticker kılavuzuna](ticker/README.md) bakın.
+
 ## Windows CMD ile kurulum ve çalıştırma
 
 Python 3.13 veya üzeri ve Matriks tarafından yetkilendirilmiş çıkış IP adresi gerekir.
@@ -66,8 +75,6 @@ Yüzde eşiğinin `0` olması kontrolü kapatmaz: günlük sınır `0` yalnızca
 
 Zorunlu göstergelerden biri eşiği geçemezse çalışma `failed` olur, önceki dashboard CSV'si korunur ve operasyon kaydına yeni satır eklenir. `error_message` ve `source_results` göstergeyi, reddedilen değeri ve sınırı açıklar. Mevcut `required=false` davranışı eşik hatalarında da korunur: yalnızca eksik sembol/alan atlanır; eşik ihlali çalışmayı başarısız yapar.
 
-Sabit kurallar, dosya/fonksiyon eşleştirmeleri ve operasyon davranışı için [DOGRULAMA_KURALLARI.md](DOGRULAMA_KURALLARI.md) dosyasına bakın.
-
 HTTP ayarları korunmuştur: istek başına `30` saniye timeout, ilk isteğe ek en fazla `3` yeniden deneme, arada `5` saniye bekleme. 408/425/429/500/502/503/504 ve geçici bağlantı hataları yeniden denenir. Kalıcı HTTP hataları ve TLS sertifika hataları tekrar edilmez. `retry_count` gerçekten yapılan ek denemelerin toplamıdır. XML ve veri doğrulama hataları HTTP retry başlatmaz.
 
 ## CSV dosyaları
@@ -105,5 +112,3 @@ Mevcut DEV periyodu 5 dakikadır; hedef canlı ortam periyodu 15 dakikadır. Zam
 Başarı/hata sonucunu `output/operation_log.csv` son satırından ve CMD çıkış kodundan inceleyin. Veri hatasında dashboard CSV'si son başarılı veride kalır. HTTP 200 tek başına başarı değildir: Matriks IP filtreleme metni XML olarak kabul edilmez.
 
 MicroStrategy e-posta alarmı veya kurumsal e-posta/SMS sistemi haricen yapılandırılmalıdır. Son satırdaki `status=failed` ve son `execution_timestamp` üzerinden 30 dakika boyunca yeni kayıt olmaması kuralları dış sistemde denetlenir. Python içinde alarm gönderimi bulunmaz.
-
-Ayrıntılı değişiklikler, geri dönüş noktası ve doğrulama kanıtları: [TESLIM_RAPORU.md](TESLIM_RAPORU.md).

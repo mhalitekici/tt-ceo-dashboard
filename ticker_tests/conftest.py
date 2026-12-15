@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from storage import append_operational, file_lock
+from matriks.storage import append_operational, file_lock
 from ticker.contract import COLUMNS
 from ticker.publisher import Paths, confirm_snapshot
 
@@ -53,4 +53,4 @@ def paths(tmp_path):
 def no_vendor_http(monkeypatch):
     def forbidden(*args, **kwargs):
         pytest.fail("Otomatik testte gerçek Matriks HTTP isteği yasaktır")
-    monkeypatch.setattr("matriks_client.urlopen", forbidden)
+    monkeypatch.setattr("matriks.matriks_client.urlopen", forbidden)
