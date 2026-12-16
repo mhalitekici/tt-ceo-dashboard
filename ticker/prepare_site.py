@@ -1,18 +1,21 @@
 """Stage the small static allowlist and explicit iframe CSP. No IIS/OS changes."""
 
-import argparse
-import shutil
+import html
 from pathlib import Path
 from urllib.parse import urlsplit
-from xml.etree import ElementTree as ET
+
+from forinvest.config import private_path
+from ticker.publisher import atomic_write, read_bounded
 
 
-def prepare(web_root: Path, ancestors: list[str]) -> None:
+def prepare(web_root: Path, ancestors: list[str], *, production=False, disclaimer="", attribution="") -> None:
+    if production and not disclaimer.strip():
+        raise ValueError("PROD onaylı metin gerektirir")
     source = Path(__file__).resolve().parent / "web"
-    web_root = web_root.resolve()
-    project = Path(__file__).resolve().parents[1]
-    if project.is_relative_to(web_root) or web_root.is_relative_to(project / "output"):
-        raise ValueError("Yayın kökü proje kökünü içeremez veya ana output altında olamaz")
+    if web_root.name != "web" or web_root.parent.name != "output":
+        raise ValueError("Yayın kökü output/web olmalı")
+    web_root = private_path(web_root.parent.parent, "output", "web")
+    data_dir = private_path(web_root, "data")
     for origin in ancestors:
         parsed = urlsplit(origin)
         if (parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password or
@@ -20,28 +23,30 @@ def prepare(web_root: Path, ancestors: list[str]) -> None:
                 any(c in origin for c in " ;'*\"\r\n\t<>")):
             raise ValueError("Her iframe origin'i yalnızca https://alanadi[:port] biçiminde olmalıdır")
         _ = parsed.port
-    if not ancestors:
+    if production and not ancestors:
         raise ValueError("En az bir onaylı MicroStrategy origin'i gerekir")
-    tree = ET.parse(source / "web.config")
-    header = tree.find("./system.webServer/httpProtocol/customHeaders/add[@name='Content-Security-Policy']")
-    header.set("value", header.get("value").replace("frame-ancestors 'none'", "frame-ancestors " + " ".join(dict.fromkeys(ancestors))))
-    web_root.mkdir(parents=True, exist_ok=True)
-    for name in ("index.html", "ticker.css", "market-data.js", "ticker.js"):
-        if (source / name).resolve() != web_root / name:
-            shutil.copyfile(source / name, web_root / name)
-    (web_root / "data").mkdir(exist_ok=True)
-    tree.write(web_root / "web.config", encoding="utf-8", xml_declaration=True)
+    template = (source / "web.config").read_text(encoding="utf-8")
+    if ancestors:
+        origins = html.escape(" ".join(dict.fromkeys(ancestors)))
+        template = template.replace("frame-ancestors 'none'", "frame-ancestors " + origins)
+    data_dir.mkdir(parents=True, exist_ok=True)
+    page = (source / "index.html").read_text(encoding="utf8")
+    if production:
+        page = page.replace('data-environment="TEST"', 'data-environment="PROD"').replace("TEST · ", "")
+    for key, text in (("disclaimer", disclaimer), ("attribution", attribution)):
+        page = page.replace(f'<p id="{key}"></p>', f'<p id="{key}">{html.escape(text)}</p>')
+    assets = {name: (source / name).read_bytes() for name in ("ticker.css", "market-data.js", "ticker.js")}
+    assets["web.config"] = template.encode("utf-8")
+    assets["index.html"] = page.encode("utf-8")
+    for name, content in assets.items():
+        dest = web_root / name
+        if not dest.exists() or read_bounded(dest) != content:
+            atomic_write(dest, content, lambda data: data.decode("utf-8"))
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(description="Statik dosyaları ve MSTR CSP yapılandırmasını hazırla; IIS kurmaz")
-    parser.add_argument("--web-root", type=Path, required=True)
-    parser.add_argument("--frame-ancestor", action="append", required=True)
-    args = parser.parse_args()
-    prepare(args.web_root, args.frame_ancestor)
-    print(f"Statik yayın dosyaları hazır: {args.web_root.resolve()}")
-    return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+def prepare_configured(paths, parser):
+    section = parser["TICKER"]
+    if set(section) != {"frame_ancestors", "disclaimer", "attribution"}:
+        raise ValueError("Geçersiz TICKER ayarı")
+    prepare(paths.web_root, section["frame_ancestors"].split(), production=paths.environment == "PROD",
+            disclaimer=section["disclaimer"], attribution=section["attribution"])

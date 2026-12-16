@@ -75,9 +75,23 @@ export function formatNumber(value) {
   return sign + grouped + (fraction === undefined ? "" : "," + fraction);
 }
 
+export async function sourceTimes(bytes, snapshot, text, environment) {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  const digest = Array.from(hash, b => b.toString(16).padStart(2, "0")).join("");
+  const table = parseCSV(text), times = new Map();
+  if (table.shift()?.join(",") !== "sha256,environment,SIRA,epoch_ms") throw new Error("Zaman başlığı");
+  for (const [key, env, order, ms, ...rest] of table) {
+    if (key !== digest) continue;
+    if (env !== environment || times.has(order) || rest.length || !/^[1-9]\d{12}$/.test(ms)) throw new Error("Kaynak zamanı");
+    times.set(order, Number(ms));
+  }
+  if (snapshot.rows.length !== times.size || snapshot.rows.some(r => !times.has(r.SIRA))) throw new Error("Yayın eşleşmedi");
+  return times;
+}
+
 export class MarketFeed {
-  constructor({url, onData, onError, fetcher = globalThis.fetch.bind(globalThis), interval = 60_000, timeout = 15_000}) {
-    Object.assign(this, {url, onData, onError, fetcher, interval, timeout});
+  constructor({url, environment, onData, onError, fetcher = globalThis.fetch.bind(globalThis), interval = 60_000, timeout = 15_000}) {
+    Object.assign(this, {url, environment, onData, onError, fetcher, interval, timeout});
     this.lastGood = null;
     this.timer = null;
     this.running = false;
@@ -95,9 +109,16 @@ export class MarketFeed {
       const response = await this.fetcher(url, {cache: "no-store", signal: controller.signal, credentials: "same-origin"});
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       if (Number(response.headers?.get("Content-Length")) > MAX_BYTES) throw new Error("CSV çok büyük");
-      const text = await response.text();
-      if (new TextEncoder().encode(text).length > MAX_BYTES) throw new Error("CSV çok büyük");
-      const snapshot = parseSnapshot(text);
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength > MAX_BYTES) throw new Error("CSV çok büyük");
+      const snapshot = parseSnapshot(new TextDecoder("utf-8", {fatal: true}).decode(bytes));
+      if (this.environment) {
+        const timesURL = new URL("market-times.csv", url);
+        timesURL.search = url.search;
+        const info = await this.fetcher(timesURL, {cache: "no-store", signal: controller.signal, credentials: "same-origin"});
+        if (!info.ok) throw new Error("Kaynak zamanları alınamadı");
+        snapshot.times = await sourceTimes(bytes, snapshot, await info.text(), this.environment);
+      }
       const changed = snapshot.signature !== this.lastGood?.signature;
       this.onData(snapshot, changed);
       this.lastGood = snapshot;

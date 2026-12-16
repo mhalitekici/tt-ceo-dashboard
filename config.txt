@@ -6,15 +6,52 @@
 timezone = Europe/Istanbul
 timeout_seconds = 30
 max_retries = 3
-retry_delay_seconds = 5
+retry_delay_seconds = 11
 max_source_bytes = 10000000
 
 [OUTPUT]
 directory = output
 operational_filename = operation_log.csv
 data_filename = borsa_data_output.csv
+runtime_directory = .runtime
+web_directory = web
 
-; required=false sorguyu kapatmaz; gostergeleri kaldirmak icin ilgili bolumu silin.
+[FORINVEST]
+environment = TEST
+snapshot_url = https://test-snapshot-rl.foreks.com/feed/snapshot
+symbol_definition_url = https://feed-definition.foreks.com/symbol/search
+field_definition_url = https://feed-definition.foreks.com/field/search
+company = FOREKS
+resource = default
+platform = web
+app_name = turktelekom_ceodashboard
+app_version = 1.0.0
+minimum_request_interval_seconds = 11
+production_approved = false
+
+[FIELDS]
+symbol = Code
+description = Description
+price = Last
+daily_percent = DailyChangePercent
+source_timestamp = DateTime
+previous_close = PreviousClose
+
+[DEFINITIONS]
+; Istanbul yerel saati, gunde bir kez
+refresh_time = 09:00
+
+[TICKER]
+; TEST icin bos birakin. PROD icin onayli HTTPS origin listesi ve resmi metin gerekir.
+frame_ancestors =
+disclaimer =
+attribution =
+
+[SCHEDULER]
+; Degisiklikten sonra gorevi yeniden kaydedin.
+interval_minutes = 15
+
+; Yedi bolumu koruyun. required=false eksik sembolun atlanmasina izin verir.
 ; Temel sayisal ve pozitif fiyat kontrolleri her zaman aktiftir.
 ; Asagidaki esikler kurumsal/onayli fiyat limitleri degildir; DEV icin oneri esiklerdir.
 ; min_value/max_value: fiyat/deger sinirlari (esitlik gecerli).
@@ -22,18 +59,9 @@ data_filename = borsa_data_output.csv
 ; max_jump_percent: son basarili CSV'deki fiyat ile yeni fiyat arasindaki mutlak yuzde fark.
 ; Onceki basarili CSV eskiyse (or. uzun kesinti) jump esigi yanlis alarm uretebilir.
 
-[XML]
-root_tag = dataveri
-record_path = ./data
-symbol_field = sembol
-
 [INDICATOR:USD]
 required = true
-url = https://web.matriksdata.com/FinanceDataCenter/DataXML/OnlineDBMatriks.aspx?PiyasaKod=3
 symbol = USDTRY
-value_field = son
-change_field = gunlukyuzde
-change_meaning = daily_percent
 transform = direct
 tip = doviz
 yerlesim = altbar
@@ -48,11 +76,7 @@ max_jump_percent = 100
 
 [INDICATOR:EUR]
 required = true
-url = https://web.matriksdata.com/FinanceDataCenter/DataXML/OnlineDBMatriks.aspx?PiyasaKod=3
 symbol = EURTRY
-value_field = son
-change_field = gunlukyuzde
-change_meaning = daily_percent
 transform = direct
 tip = doviz
 yerlesim = altbar
@@ -67,11 +91,7 @@ max_jump_percent = 100
 
 [INDICATOR:USD_EUR]
 required = true
-url = https://web.matriksdata.com/FinanceDataCenter/DataXML/OnlineDBMatriks.aspx?PiyasaKod=3
 symbol = EURUSD
-value_field = son
-change_field = gunlukyuzde
-change_meaning = daily_percent
 ; EUR/USD'den USD/EUR uretilir; esikler DONUSMUS USD/EUR degerine uygulanir.
 transform = reciprocal
 tip = doviz
@@ -87,11 +107,7 @@ max_jump_percent = 100
 
 [INDICATOR:GR_ALTIN]
 required = true
-url = https://web.matriksdata.com/FinanceDataCenter/DataXML/OnlineDBMatriks.aspx?PiyasaKod=3
-symbol = GLDGR
-value_field = son
-change_field = gunlukyuzde
-change_meaning = daily_percent
+symbol = GAUTRY
 transform = direct
 tip = doviz
 yerlesim = altbar
@@ -107,13 +123,7 @@ max_jump_percent = 100
 [INDICATOR:BIST_100]
 required = true
 ; BIST 100 endeksi icin pay senetlerindeki taban/tavan marji birebir gecmez.
-; min_value=1 gecici gevsek alt sinirdir: kaynak binlik/ondalik formati VM uzerinde teyit edilmeli.
-; Mevcut DelayDB uc noktasi korunmustur; yetkili VM'de dogrulanmalidir.
-url = https://web.matriksdata.com/FinanceDataCenter/DataXML/DelayDBMatriks.aspx?PiyasaKod=27
 symbol = XU100
-value_field = son
-change_field = gunlukyuzde
-change_meaning = daily_percent
 transform = direct
 tip = borsa
 yerlesim = altbar
@@ -128,12 +138,7 @@ max_jump_percent = 20
 
 [INDICATOR:TTKOM]
 required = true
-; Hisse pazari marji %10 varsayilmamali; %25 limiti DEV anomali esigidir.
-url = https://web.matriksdata.com/FinanceDataCenter/DataXML/DelayDBMatriks.aspx?PiyasaKod=4
 symbol = TTKOM
-value_field = son
-change_field = gunlukyuzde
-change_meaning = daily_percent
 transform = direct
 tip = borsa
 yerlesim = altbar
@@ -148,11 +153,7 @@ max_jump_percent = 20
 
 [INDICATOR:TCELL]
 required = true
-url = https://web.matriksdata.com/FinanceDataCenter/DataXML/DelayDBMatriks.aspx?PiyasaKod=4
 symbol = TCELL
-value_field = son
-change_field = gunlukyuzde
-change_meaning = daily_percent
 transform = direct
 tip = borsa
 yerlesim = altbar

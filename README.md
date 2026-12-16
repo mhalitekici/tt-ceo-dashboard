@@ -1,114 +1,51 @@
 # Türk Telekom CEO Dashboard
 
-Matriks XML verilerini tek LIVE çalışmada doğrular. Tüm zorunlu göstergeler geçerliyse `output/borsa_data_output.csv` atomik olarak yenilenir. Hata durumunda son başarılı veri korunur; sonuç `output/operation_log.csv` dosyasına eklenir.
+`run.bat` tek döngüde yedi göstergeyi Forinvest TEST servisinden toplar, CSV’yi doğrular, işlem kaydını ekler ve makbuzu doğrulayarak ticker’ı yayımlar. **Üretim onayı yok.** TEST çıktılarını kurumsal yayın sistemlerine bağlamayın.
 
-## Proje yapısı
+## Windows kurulumu
 
-- [matriks/](matriks/) XML verisini alır, gösterge doğrulamalarını yapar ve CSV dosyalarını üretir.
-- [ticker/](ticker/) doğrulanmış CSV kopyasını yayımlar. Statik arayüz `ticker/web/` altında yer alır.
-- [ticker_tests/](ticker_tests/) Matriks, yayınlama ve ticker arayüzü testlerini içerir.
-- `run.bat` ve `main.py` Matriks toplayıcısını başlatır. `config.txt` ile `output/` proje kökündedir.
+Yeni kurulumda proje kökünde PowerShell ile çalıştırın.
 
-Ticker kurulumu ve başlatıcıları için [ticker kılavuzuna](ticker/README.md) bakın.
-
-## Windows CMD ile kurulum ve çalıştırma
-
-Python 3.13 veya üzeri ve Matriks tarafından yetkilendirilmiş çıkış IP adresi gerekir.
-
-```bat
-cd /d C:\Users\halit\Desktop\tt_ceo_dashboard
+```powershell
 py -3.13 -m venv .venv
-.venv\Scripts\python.exe -m pip install -r requirements.txt
-run.bat
-echo %ERRORLEVEL%
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Sanal ortam zaten kuruluysa oluşturma adımını atlayın. `run.bat` kendi klasörüne geçer ve projenin `.venv\Scripts\python.exe` yorumlayıcısını kullanır. Başka bir dizinden de tam yolu ile çağrılabilir. Çıkış kodları: başarı `0`, uygulama/veri hatası `1`, eksik sanal ortam `2`.
+`.env` erişimini görev hesabı, dosya sahibi, SYSTEM ve yöneticilerle sınırlayın. `FORINVEST_USERNAME` ve `FORINVEST_PASSWORD` değerlerini yalnızca bu dosyaya güvenli bir düzenleyiciyle girin. Parolaları, tedarikçi belgelerini ve çıktıları Git’e eklemeyin.
 
-## Yapılandırma
+Tek çalıştırma için `run.bat` dosyasına çift tıklayın veya `.\run.bat` çalıştırın. Sanal ortamı etkinleştirmek gerekmez.
 
-`config.txt` her çalışmada yeniden okunur. Yollar bu dosyanın klasörüne göre çözülür. Yedi gösterge de `required=true` yapılandırılmıştır:
+## Otomatik çalışma
 
-| Gösterge | PiyasaKod | Sembol |
-| --- | --- | --- |
-| USD | 3 | USDTRY |
-| EUR | 3 | EURTRY |
-| USD/EUR | 3 | EURUSD |
-| GR ALTIN | 3 | GLDGR |
-| BIST 100 | 27 | XU100 |
-| TTKOM | 4 | TTKOM |
-| TCELL | 4 | TCELL |
+Yetkili kullanıcıyla proje kökünde `.\install-task.ps1` çalıştırın. Betik **TT CEO Dashboard - Forinvest** görevini kurar veya günceller. `config.txt` içindeki `[SCHEDULER] interval_minutes` değişirse betiği yeniden çalıştırın.
 
-Bir göstergeyi kaldırmak için ilgili `[INDICATOR:...]` bölümünü tamamen silin. Yeni gösterge eklemek için bir bölümü kopyalayıp URL, sembol, alanlar, ad ve benzersiz sıra değerini düzenleyin. Sonraki başarılı CSV yeni listeyi içerir. Her benzersiz URL çalışma başına bir kez alınır; yeniden denemeler bu sayıya eklenir.
+Görev oturum açıldığında ve 15 dakikada bir sınırlı yetkiyle çalışır. Pilde çalışabilir, kaçırılan çalışmayı telafi eder ve çakışan başlatmaları yok sayar. Son Snapshot üzerinden 60 saniye geçmediyse yakın zamanlı ikinci otomatik çağrı atlanır. Terminal açık kalmaz.
 
-**`required=false` sorguyu kapatmaz.** V6 belgesinden farklı olan mevcut isteğe bağlı gösterge davranışı korunmuştur. İsteğe bağlı göstergenin sembolü/alanı eksikse satırı çıktıya alınmaz; NaN satırı yazılmaz. Hatalı sayı ve kaynak hataları çalışmayı başarısız yapmaya devam eder. Göstergeyi kapatmak için bölümünü silin.
+Yeniden başlattıktan sonra oturum açın. Elle çalıştırmadan önce son görev zamanını ve işlem kaydını karşılaştırın. Başarıda görev sonucu `0`, durum `success` ve geçerli gösterge sayısı `7` olmalıdır.
 
-Fiyat her zaman sonlu ve sıfırdan büyük olmalıdır. Günlük değişim sonlu olmalı; negatif, pozitif ve sıfır kabul edilir. Yön `up`, `down` veya `stable` olur. USD/EUR fiyatı EURUSD'nin tersidir; günlük yüzdesi de matematiksel olarak dönüştürülür.
-
-### Gösterge doğrulama eşikleri
-
-Yedi `[INDICATOR:...]` bölümünün her birinde aşağıdaki dört alan bulunur. Şirket tarafından onaylanmış limitler olmadığı için hepsi başlangıçta **boştur**. Boş veya hiç yazılmamış alan yalnızca ilgili isteğe bağlı kontrolü kapatır; sonlu sayı ve `value > 0` kuralları çalışmaya devam eder.
-
-| Parametre | Kabul koşulu | Config değeri |
-| --- | --- | --- |
-| `min_value` | Yeni değer alt sınıra eşit veya büyük | Pozitif sayı |
-| `max_value` | Yeni değer üst sınıra eşit veya küçük | Pozitif sayı |
-| `max_daily_change_percent` | Günlük değişimin mutlak değeri sınırı aşmaz | Sıfır veya pozitif sayı |
-| `max_jump_percent` | Önceki başarılı CSV fiyatına göre mutlak yüzde değişim sınırı aşmaz | Sıfır veya pozitif sayı |
-
-İş birimi onayından sonra ilgili bölümdeki boş satırları doldurup `config.txt` dosyasını kaydedin; sonraki çalışmada uygulanır. **Aşağıdaki sayılar yalnızca kullanım örneğidir, piyasa önerisi veya onaylı limit değildir.** Örneğin mevcut `[INDICATOR:EUR]` bölümünde yalnızca eşik satırlarını şöyle düzenleyebilirsiniz (diğer alanları koruyun):
-
-```ini
-min_value = 10
-max_value = 100
-max_daily_change_percent = 10
-max_jump_percent = 20
+```powershell
+Get-ScheduledTaskInfo -TaskName 'TT CEO Dashboard - Forinvest' | Select-Object LastRunTime,LastTaskResult,NextRunTime
+Import-Csv .\output\operation_log.csv | Select-Object -Last 1 execution_timestamp,status,valid_count,output_code
 ```
 
-Bu örnekte `10` ve `100` fiyatları kabul edilir; `9` ve `101` reddedilir. Günlük değişim `+5`, `-5`, `0`, `+10` ve `-10` kabul edilir; `+15` ve `-15` reddedilir. Yüzde değerine `%` işareti eklemeyin. Ondalık için `10.5` yazın; `10,5` yazmayın. `min_value <= max_value` olmalıdır. Sayısal olmayan değerler, NaN/Infinity, geçersiz işaretler ve gösterge bölümündeki bilinmeyen/yanlış yazılmış parametreler `CONFIG_ERROR` üretir. Örneğin `max_daily_change_precent` sessizce yok sayılmaz.
+Oturum öncesi çalışma kurulmadı. Gerekiyorsa BT aynı görevi yetkili hizmet hesabıyla, “Kullanıcı oturum açmış olsa da olmasa da çalıştır” seçeneği ve başlangıç tetikleyicisiyle yapılandırıp ayrıca doğrulamalıdır. Windows parolasını betiğe veya dosyaya yazmayın.
 
-Eşikler dönüşümden sonra, CSV ondalık yuvarlamasından önce uygulanır. USD/EUR için fiyat `1 / EURUSD`, günlük yüzde `-100 * gunlukyuzde / (100 + gunlukyuzde)` olarak hesaplanır; günlük sınır bu dönüşmüş yüzdeye uygulanır. Örneğin kaynak değişim `-10` ise USD/EUR değişimi yaklaşık `+11.1111` olur ve `max_daily_change_percent=10` sınırını aşar.
+## İşletim ve güvenlik
 
-Sıçrama kontrolü günlük değişimden ayrıdır: `abs(yeni - önceki) / önceki * 100`. Önceki değer, aynı `VERI1` adına ait son başarılı `output/borsa_data_output.csv` dosyasının `VERI2` alanından okunur. Önceki fiyat `100`, yeni fiyat `120` ve sınır `20` ise kabul edilir; `121` reddedilir. Önceki CSV veya o gösterge yoksa yalnızca sıçrama kıyası atlanır ve `source_results` alanına yazılır; diğer kontroller sürer. Mevcut CSV bozuksa ve herhangi bir sıçrama eşiği etkinse çalışma `PREVIOUS_DATA_ERROR` ile başarısız olur.
+`config.txt` servis adreslerini, başlıkları, zaman aşımını, denemeleri, alanları, gösterge eşiklerini, çıktı yollarını ve ticker ayarlarını içerir. Normalde tek Snapshot isteği yapılır. Bekleme 11 saniyedir, 10 saniyenin altına indirilemez. Tanımlar İstanbul saatiyle 09.00’dan sonra günde bir kez yenilenir. USD/EUR, EURUSD’nin tersinden hesaplanır.
 
-Yüzde eşiğinin `0` olması kontrolü kapatmaz: günlük sınır `0` yalnızca sıfır değişime, sıçrama sınırı `0` yalnızca önceki fiyatla aynı değere izin verir. Kontrolü kapatmak için değeri boş bırakın.
+- `output/borsa_data_output.csv` son başarılı veriyi tutar. `output/operation_log.csv` yalnızca yeni satır eklenen işlem kaydıdır.
+- `output/.runtime` kilitleri, önbelleği, istek zamanını, makbuzu ve son yayın durumunu (`publisher.json`) içerir. Bu dosyaları silmeyin. Hata halinde önce görev sonucunu ve işlem kaydını kontrol edin.
+- IIS veya HTTP kökü olarak yalnızca `output/web` kullanılabilir. Ticker bilgi paneli gerçek kaynak zamanlarını gösterir. IIS için HTTPS ve salt okuma erişimi gerekir.
 
-Zorunlu göstergelerden biri eşiği geçemezse çalışma `failed` olur, önceki dashboard CSV'si korunur ve operasyon kaydına yeni satır eklenir. `error_message` ve `source_results` göstergeyi, reddedilen değeri ve sınırı açıklar. Mevcut `required=false` davranışı eşik hatalarında da korunur: yalnızca eksik sembol/alan atlanır; eşik ihlali çalışmayı başarısız yapar.
+| Çıkış | Anlam |
+|---|---|
+| 0 | Başarılı veya yakın zamanlı otomatik tetikleme atlandı |
+| 1 | Toplama başarısız |
+| 2 | Sanal ortam bulunamadı |
+| 3 | Site hazırlığı veya makbuz başarısız |
+| 4 | Ticker yayını başarısız veya kilitli |
 
-HTTP ayarları korunmuştur: istek başına `30` saniye timeout, ilk isteğe ek en fazla `3` yeniden deneme, arada `5` saniye bekleme. 408/425/429/500/502/503/504 ve geçici bağlantı hataları yeniden denenir. Kalıcı HTTP hataları ve TLS sertifika hataları tekrar edilmez. `retry_count` gerçekten yapılan ek denemelerin toplamıdır. XML ve veri doğrulama hataları HTTP retry başlatmaz.
-
-## CSV dosyaları
-
-UTF-8 BOM, virgül ayırıcı, standart CSV tırnaklama ve noktalı ondalık kullanılır. Tarihler `Europe/Istanbul` saat diliminde `GG/AA/YYYY SS:DD` biçimindedir.
-
-Dashboard dosyasının sekiz kolonu:
-
-```csv
-INSERT_TIMESTAMP,TIP,YERLESIM,SIRA,VERI1,VERI2,VERI3,VERI4
-```
-
-Operasyon dosyasının on bir kolonu:
-
-```csv
-execution_timestamp,run_id,mode,status,source_results,retry_count,duration_ms,required_count,valid_count,output_code,error_message
-```
-
-`mode=LIVE`; durum `success` veya `failed` olur. `source_results` her piyasa, HTTP/XML sonucu ve sembolün okunabilir açıklamasını tek hücrede tutar. `error_message` gösterge adı ve reddetme sebebini içerir. Geçmiş operasyon satırları değiştirilmez. Tanınmayan veya tamamlanmamış mevcut log dosyasına veri eklenmez; dosya korunur ve hata bildirilir.
-
-İlk başarılı LIVE çalışmaya kadar dashboard CSV'si oluşmaz. `output/.run.lock` ve `output/operation_log.csv.lock` OS kilit dosyalarıdır; içeriklerindeki tek bayt bir hata veya eski kilit anlamına gelmez. Kilit süreç bitince işletim sistemi tarafından bırakılır.
-
-## Windows Task Scheduler
-
-Mevcut görevin eylemi yeni `C:\Users\halit\Desktop\tt_ceo_dashboard\run.bat` yolunu çağırmalıdır. Örnek eylem alanları:
-
-- Program/script: `C:\Windows\System32\cmd.exe`
-- Add arguments: `/d /c ""C:\Users\halit\Desktop\tt_ceo_dashboard\run.bat""`
-- Start in: `C:\Users\halit\Desktop\tt_ceo_dashboard`
-
-Mevcut DEV periyodu 5 dakikadır; hedef canlı ortam periyodu 15 dakikadır. Zamanlamayı Task Scheduler yönetir. Bu düzenlemede mevcut görev değiştirilmedi. Görev hesabının Matriks erişimi ve output yazma izni olmalıdır; MSTR hesabı CSV'leri okuyabilmelidir.
-
-## Operasyon
-
-Başarı/hata sonucunu `output/operation_log.csv` son satırından ve CMD çıkış kodundan inceleyin. Veri hatasında dashboard CSV'si son başarılı veride kalır. HTTP 200 tek başına başarı değildir: Matriks IP filtreleme metni XML olarak kabul edilmez.
-
-MicroStrategy e-posta alarmı veya kurumsal e-posta/SMS sistemi haricen yapılandırılmalıdır. Son satırdaki `status=failed` ve son `execution_timestamp` üzerinden 30 dakika boyunca yeni kayıt olmaması kuralları dış sistemde denetlenir. Python içinde alarm gönderimi bulunmaz.
+Üretim için ayrı VM ve çıktı alanı, onaylı adres, üretim hesabı, IP ve lisans teyidi, GAUTRY ve eşik onayları, resmî BIST metni, izinli HTTPS üst adresleri, dağıtım izni ve IIS/MicroStrategy kabulü gerekir. TEST kimlik bilgilerini ve verilerini taşımayın. Üretim yetkisi verilmeden `production_approved` kapalı kalmalıdır.

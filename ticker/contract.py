@@ -6,7 +6,8 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
-COLUMNS = ["INSERT_TIMESTAMP", "TIP", "YERLESIM", "SIRA", "VERI1", "VERI2", "VERI3", "VERI4"]
+from forinvest.processor import DATA_COLUMNS as COLUMNS
+
 MAX_BYTES = 2_000_000
 NUMBER = re.compile(r"[+-]?[0-9]+(?:\.[0-9]+)?\Z")
 

@@ -40,7 +40,12 @@ body { font-size: 1rem; }
   gap: .75rem;
   background: transparent;
 }
-.market-heading { position: absolute; left: .5rem; bottom: .0625rem; max-width: calc(100% - 1rem); pointer-events: none; }
+.market-heading { position: absolute; left: .5rem; bottom: .0625rem; max-width: calc(100% - 1rem); display: flex; align-items: center; gap: .5rem; right: 5rem; }
+#info { color: var(--accent); min-height: 0; border: 0; font-size: .75rem; padding: 0; white-space: nowrap; text-decoration: underline; }
+#source-info { color: var(--ink); max-height: 90vh; padding: .5rem 1rem; border: 1px solid var(--line); overflow: auto; }
+#source-info h2 { font-size: 1rem; }
+#source-info p, #source-info li { font-size: .875rem; white-space: pre-line; }
+@media (max-width: 460px) { .market-heading { right: .5rem; gap: .25rem; } .data-status, #info { font-size: .6875rem; } }
 .market-eyebrow { display: block; font-size: .75rem; font-weight: 600; letter-spacing: .06em; color: var(--muted); }
 h1 { margin: .15rem 0; font-size: 1rem; font-weight: 650; }
 .data-status { margin: 0; color: var(--muted); font-size: .75rem; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

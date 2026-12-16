@@ -3,6 +3,7 @@
 import csv
 import errno
 import os
+import re
 import tempfile
 import time
 from collections.abc import Callable, Iterator
@@ -12,10 +13,9 @@ from decimal import Decimal
 from pathlib import Path
 from typing import TextIO
 
-from .config import Settings
+from .config import Settings, private_path
 from .errors import DashboardError
 from .processor import DATA_COLUMNS, direction
-from .xml_parser import parse_decimal
 
 OPERATIONAL_COLUMNS = [
     "execution_timestamp", "run_id", "mode", "status", "source_results",
@@ -71,13 +71,16 @@ def _check_destination(path: Path) -> None:
 
 def _check_operational(handle: TextIO) -> None:
     handle.seek(0)
-    header = next(csv.reader(handle), None)
+    reader = csv.reader(handle, strict=True)
+    header = next(reader, None)
     if header is None:
         csv.writer(handle).writerow(OPERATIONAL_COLUMNS)
         handle.flush()
         os.fsync(handle.fileno())
     elif header != OPERATIONAL_COLUMNS:
         raise OSError("Mevcut operation_log.csv başlığı beklenen şemayla eşleşmiyor; dosya değiştirilmedi")
+    elif any(len(row) != len(OPERATIONAL_COLUMNS) for row in reader):
+        raise OSError("Eksik operasyon kaydı")
     # Do not silently append onto an incomplete record after an interrupted write.
     handle.seek(0, os.SEEK_END)
     end = handle.tell()
@@ -87,24 +90,47 @@ def _check_operational(handle: TextIO) -> None:
             raise OSError("Operasyon kaydının son satırı tamamlanmamış; dosya değiştirilmedi")
 
 
-def prepare_operational(path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
+def audit_lock(path: Path) -> Path:
+    return private_path(path.parent.parent, "output", ".runtime") / (path.name + ".lock")
+
+
+@contextmanager
+def _open_audit(path: Path) -> Iterator[TextIO]:
     _check_destination(path)
-    with file_lock(path.with_suffix(path.suffix + ".lock"), 10):
+    with file_lock(audit_lock(path), 10):
         with path.open("a+", encoding="utf-8-sig", newline="") as handle:
             _check_operational(handle)
+            yield handle
+
+
+def prepare_operational(path: Path) -> None:
+    with _open_audit(path):
+        pass
 
 
 def append_operational(path: Path, record: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    _check_destination(path)
-    with file_lock(path.with_suffix(path.suffix + ".lock"), 10):
-        with path.open("a+", encoding="utf-8-sig", newline="") as handle:
-            _check_operational(handle)
-            handle.seek(0, os.SEEK_END)
+    with _open_audit(path) as handle:
+        handle.seek(0, os.SEEK_END)
+        end = handle.tell()
+        try:
             csv.DictWriter(handle, fieldnames=OPERATIONAL_COLUMNS).writerow(record)
             handle.flush()
             os.fsync(handle.fileno())
+        except Exception:
+            handle.truncate(end)
+            handle.flush()
+            os.fsync(handle.fileno())
+            raise
+
+
+def parse_decimal(text: str) -> Decimal:
+    """Only accept the producer's plain decimal CSV format."""
+    if not re.fullmatch(r"[+-]?[0-9]+(?:\.[0-9]+)?", text) or len(text) > 102:
+        raise DashboardError("INVALID_VALUE", "Geçersiz CSV sayısı")
+    number = Decimal(text)
+    if len(number.as_tuple().digits) > 100:
+        raise DashboardError("INVALID_VALUE", "CSV sayısı çok büyük")
+    return number
 
 
 def read_previous_values(path: Path) -> dict[str, Decimal]:
@@ -113,19 +139,32 @@ def read_previous_values(path: Path) -> dict[str, Decimal]:
         return {}
     try:
         _check_destination(path)
+        with path.open("rb") as raw:
+            raw.seek(-1, os.SEEK_END)
+            if raw.read(1) != b"\n":
+                raise ValueError("Önceki CSV eksik")
         with path.open(encoding="utf-8-sig", newline="") as handle:
             reader = csv.DictReader(handle, strict=True)
             if reader.fieldnames != DATA_COLUMNS:
                 raise ValueError("Önceki CSV başlığı geçersiz")
-            values = {}
+            values, orders, stamps = {}, set(), set()
             for row in reader:
                 if None in row or any(value is None for value in row.values()):
                     raise ValueError("Önceki CSV kolon sayısı geçersiz")
                 name = row["VERI1"]
                 value = parse_decimal(row["VERI2"])
+                order = int(row["SIRA"])
+                stamp = datetime.strptime(row["INSERT_TIMESTAMP"], "%d/%m/%Y %H:%M")
+                stamps.add(stamp)
+                if (order <= 0 or order in orders or len(stamps) > 1
+                        or row["VERI4"] != direction(parse_decimal(row["VERI3"]))):
+                    raise ValueError("Önceki CSV satırı geçersiz")
+                orders.add(order)
                 if not name or name in values or value <= 0:
                     raise ValueError(f"Önceki CSV gösterge adı/değeri geçersiz: {name}")
                 values[name] = value
+            if not values:
+                raise ValueError("Boş önceki CSV")
             return values
     except (OSError, UnicodeError, csv.Error, ValueError, DashboardError) as exc:
         raise DashboardError("PREVIOUS_DATA_ERROR", f"Sıçrama karşılaştırması için önceki CSV okunamadı: {exc}") from exc
@@ -176,10 +215,11 @@ def write_snapshot(
     temporary = rollback = None
     published = False
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
+        runtime = settings.outputs.runtime
+        runtime.mkdir(parents=True, exist_ok=True)
         _check_destination(path)
         timestamp = datetime.now(settings.timezone).strftime("%d/%m/%Y %H:%M")
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8-sig", newline="", prefix=".data-", suffix=".tmp", dir=path.parent, delete=False) as handle:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8-sig", newline="", prefix=".data-", suffix=".tmp", dir=runtime, delete=False) as handle:
             temporary = Path(handle.name)
             writer = csv.DictWriter(handle, fieldnames=DATA_COLUMNS)
             writer.writeheader()
@@ -188,7 +228,7 @@ def write_snapshot(
             os.fsync(handle.fileno())
         validate_snapshot(temporary, settings)
         if on_published is not None and path.exists():
-            with tempfile.NamedTemporaryFile(mode="wb", prefix=".data-rollback-", suffix=".tmp", dir=path.parent, delete=False) as handle:
+            with tempfile.NamedTemporaryFile(mode="wb", prefix=".data-rollback-", suffix=".tmp", dir=runtime, delete=False) as handle:
                 rollback = Path(handle.name)
                 handle.write(path.read_bytes())
                 handle.flush()
@@ -197,7 +237,7 @@ def write_snapshot(
         published = True
         if on_published is not None:
             on_published()
-    except (OSError, UnicodeError, csv.Error, DashboardError) as exc:
+    except Exception as exc:
         if published:
             try:
                 if rollback is None:
@@ -217,3 +257,21 @@ def write_snapshot(
                 except OSError:
                     # Cleanup must not turn an already audited publication into failure.
                     pass
+
+
+def atomic_state(path: Path, data: bytes) -> None:
+    """Replace small private state only after the new bytes are durable."""
+    _check_destination(path)
+    temp = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+            temp = Path(handle.name)
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if temp.read_bytes() != data:
+            raise OSError("Durum doğrulanamadı")
+        os.replace(temp, path)
+    finally:
+        if temp:
+            temp.unlink(missing_ok=True)

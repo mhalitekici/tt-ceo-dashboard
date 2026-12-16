@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="tr">
+<html lang="tr" data-environment="TEST">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,6 +14,7 @@
       <span class="market-eyebrow sr-only">TÜRK TELEKOM</span>
       <h1 class="sr-only">Piyasalar</h1>
       <p id="data-status" class="data-status" role="status" aria-atomic="true">Veriler yükleniyor…</p>
+      <button id="info" type="button" aria-haspopup="dialog">TEST · BIST 15 dk gecikmeli</button>
     </div>
     <div id="market-viewport" class="market-viewport" tabindex="0" aria-label="Piyasa bandı. Odaklandığınızda durur; sol ve sağ oklarla göstergeler arasında gezinebilirsiniz.">
       <div id="market-track" class="market-track"></div>
@@ -30,6 +31,15 @@
       </div>
     </div>
   </main>
+  <dialog id="source-info" aria-labelledby="info-title">
+    <h2 id="info-title">Kaynak zamanları (TSİ)</h2>
+    <p id="collection"></p>
+    <p>BIST endeks ve pay verileri 15 dakika gecikmelidir.</p>
+    <ul id="source-times"></ul>
+    <p id="attribution"></p>
+    <p id="disclaimer"></p>
+    <form method="dialog"><button>Kapat</button></form>
+  </dialog>
   <noscript>Piyasa göstergelerini görüntülemek için JavaScript etkin olmalıdır.</noscript>
 </body>
 </html>

@@ -1,6 +1,0 @@
-{
-  "source_directory": "../output",
-  "web_root": "web",
-  "state_directory": "state",
-  "log_directory": "logs"
-}

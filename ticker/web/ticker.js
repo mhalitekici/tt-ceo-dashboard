@@ -6,6 +6,7 @@ const SPEED = 60; // Reference speed in CSS pixels/second, independent of row co
 export class MarketTicker {
   constructor(root = document) {
     this.root = root;
+    root.querySelector("#info").onclick = () => root.querySelector("#source-info").showModal();
     this.viewport = root.querySelector("#market-viewport");
     this.track = root.querySelector("#market-track");
     this.status = root.querySelector("#data-status");
@@ -124,7 +125,14 @@ export class MarketTicker {
       this.animate(replacement ? replacement.offsetLeft + within : offset);
       this.signature = snapshot.signature;
     }
-    this.setStatus(`Veri: ${snapshot.timestamp}`);
+    this.setStatus(`Toplama: ${snapshot.timestamp}`);
+    this.root.querySelector("#collection").textContent = this.status.textContent;
+    const format = new Intl.DateTimeFormat("tr-TR", {timeZone: "Europe/Istanbul", dateStyle: "short", timeStyle: "medium"});
+    this.root.querySelector("#source-times").replaceChildren(...snapshot.rows.map(row => {
+      const entry = document.createElement("li");
+      entry.textContent = `${row.VERI1} · ${format.format(snapshot.times.get(row.SIRA))}`;
+      return entry;
+    }));
   }
   setStatus(message) { if (this.status.textContent !== message) this.status.textContent = message; }
   error(_error, lastGood) {
@@ -135,7 +143,7 @@ export class MarketTicker {
 
 if (new URLSearchParams(location.search).get("theme") === "dark") document.documentElement.dataset.theme = "dark";
 const ticker = new MarketTicker();
-const feed = new MarketFeed({url: new URL("data/market.csv", document.baseURI),
+const feed = new MarketFeed({environment: document.documentElement.dataset.environment, url: new URL("data/market.csv", document.baseURI),
   onData: (snapshot, changed) => ticker.render(snapshot, changed),
   onError: (error, lastGood) => ticker.error(error, lastGood)});
 feed.start();

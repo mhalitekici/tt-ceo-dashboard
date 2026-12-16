@@ -5,7 +5,7 @@ from decimal import ROUND_HALF_UP, Decimal, DecimalException, localcontext
 
 from .config import IndicatorConfig, Settings
 from .errors import DashboardError
-from .xml_parser import XMLDocument, field_text, parse_decimal
+
 
 DATA_COLUMNS = ["INSERT_TIMESTAMP", "TIP", "YERLESIM", "SIRA", "VERI1", "VERI2", "VERI3", "VERI4"]
 
@@ -13,7 +13,6 @@ DATA_COLUMNS = ["INSERT_TIMESTAMP", "TIP", "YERLESIM", "SIRA", "VERI1", "VERI2",
 @dataclass
 class ProcessedData:
     rows: list[dict[str, str]]
-    valid_count: int
     errors: list[DashboardError]
     indicator_results: dict[str, str]
 
@@ -44,19 +43,9 @@ def format_decimal(value: Decimal, places: int) -> str:
     return format(quantized, "f")
 
 
-def read_number(document_record, path: str) -> Decimal:
-    text = field_text(document_record, path)
-    if text is None:
-        raise DashboardError("MISSING_REQUIRED_DATA", f"{path} alanı yok veya boş")
-    try:
-        return parse_decimal(text)
-    except DashboardError as exc:
-        raise DashboardError(exc.code, f"Geçersiz {path} değeri ({text!r}). Sonlu sayısal değer gerekir") from exc
-
-
 def validate_value(indicator: IndicatorConfig, value: Decimal, previous: Decimal | None) -> None:
     if not value.is_finite() or value <= 0:
-        raise DashboardError("INVALID_VALUE", f"Geçersiz {indicator.value_field} değeri ({value}). Değer sıfırdan büyük ve sonlu olmalıdır")
+        raise DashboardError("INVALID_VALUE", f"Geçersiz Last değeri ({value}). Değer sıfırdan büyük ve sonlu olmalıdır")
     if indicator.min_value is not None and value < indicator.min_value:
         raise DashboardError("VALUE_LIMIT_EXCEEDED", f"Değer {value}, izin verilen minimum değer {indicator.min_value} (min_value) altında")
     if indicator.max_value is not None and value > indicator.max_value:
@@ -76,56 +65,34 @@ def validate_change(indicator: IndicatorConfig, change: Decimal) -> None:
         raise DashboardError("DAILY_CHANGE_LIMIT_EXCEEDED", f"Günlük değişim %{change}, izin verilen maksimum mutlak değişim %{indicator.max_daily_change_percent} (max_daily_change_percent)")
 
 
-def process_data(
-    settings: Settings, documents: dict[str, XMLDocument],
-    previous_values: dict[str, Decimal] | None = None,
-    source_errors: dict[str, DashboardError] | None = None,
-) -> ProcessedData:
-    result = ProcessedData([], 0, [], {})
-    previous_values, source_errors = previous_values or {}, source_errors or {}
+def process_data(settings: Settings, quotes: dict, previous_values=None) -> ProcessedData:
+    result = ProcessedData([], [], {})
     for indicator in settings.indicators:
-        problems = []
-        previous = previous_values.get(indicator.veri1)
+        previous = (previous_values or {}).get(indicator.veri1)
         try:
-            if indicator.url in source_errors:
-                raise source_errors[indicator.url]
-            document = documents.get(indicator.url)
-            record = document.record(indicator.symbol, indicator.record_path, indicator.symbol_field) if document else None
-            if record is None:
-                raise DashboardError("MISSING_REQUIRED_DATA", f"XML içinde {indicator.symbol_field}={indicator.symbol} sembolü bulunamadı")
-            numbers = []
-            for path in (indicator.value_field, indicator.change_field):
-                try:
-                    numbers.append(read_number(record, path))
-                except DashboardError as exc:
-                    problems.append(exc)
-            if problems:
-                first = next((error for error in problems if error.code != "MISSING_REQUIRED_DATA"), problems[0])
-                raise DashboardError(first.code, "; ".join(str(error) for error in problems))
-            value, change = numbers
-            if value <= 0:
-                raise DashboardError("INVALID_VALUE", f"Geçersiz {indicator.value_field} değeri ({value}). Değer sıfırdan büyük olmalıdır")
+            quote = quotes.get(indicator.symbol)
+            if quote is None:
+                raise DashboardError("MISSING_REQUIRED_DATA", "Snapshot kaydı yok")
+            value, change = quote.last, quote.change
             if indicator.transform == "reciprocal":
                 value, change = reciprocal(value, change)
             validate_value(indicator, value, previous)
             validate_change(indicator, change)
             serialized_value = format_decimal(value, indicator.decimal_places)
             serialized_change = format_decimal(change, indicator.change_decimal_places)
-            if parse_decimal(serialized_value) <= 0:
+            if Decimal(serialized_value) <= 0:
                 raise DashboardError("INVALID_VALUE", "Değer, ayarlı ondalık hassasiyetinde sıfıra yuvarlanıyor")
             result.rows.append(dict(zip(DATA_COLUMNS, [
                 "", indicator.tip, indicator.yerlesim, str(indicator.sira), indicator.veri1,
                 serialized_value, serialized_change, direction(Decimal(serialized_change)),
             ])))
-            result.valid_count += 1
-            summary = f"başarılı ({serialized_value}; günlük %{serialized_change})"
-            result.indicator_results[indicator.key] = summary
+            result.indicator_results[indicator.key] = "OK"
         except DashboardError as exc:
-            message = f"{indicator.veri1} ({indicator.symbol}): {exc}"
-            result.indicator_results[indicator.key] = f"hata, {exc}"
+            message = f"{indicator.symbol} {exc.code}"
+            result.indicator_results[indicator.key] = exc.code
             # Preserve optionality for absent symbols/fields, without publishing NaN.
             # Source failures and malformed numeric values still fail the run.
-            optional_missing = not indicator.required and indicator.url not in source_errors and exc.code == "MISSING_REQUIRED_DATA"
+            optional_missing = not indicator.required and exc.code == "MISSING_REQUIRED_DATA"
             if not optional_missing:
                 result.errors.append(DashboardError(exc.code, message))
             else:
