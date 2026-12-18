@@ -48,7 +48,7 @@ def file_lock(path: Path, timeout_seconds: float = 0) -> Iterator[None]:
                 if exc.errno not in {errno.EACCES, errno.EAGAIN, errno.EDEADLK}:
                     raise
                 if time.monotonic() >= deadline:
-                    raise DashboardError("LOCKED", f"Başka bir çalıştırma kilidi tutuyor: {path}") from exc
+                    raise DashboardError("LOCKED", f"{path.name} kilidi başka bir çalıştırma tarafından tutuluyor") from exc
                 time.sleep(0.05)
         try:
             yield

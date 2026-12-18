@@ -1,13 +1,15 @@
-"""Daily Istanbul refresh. Persist only the validated subset and the attempt day."""
+"""Refresh validated definitions daily in Istanbul time."""
 
 import hashlib
 import json
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
-from .client import FIELDS, TRANSIENT
+from .client import FIELDS
 from .errors import DashboardError
 from .snapshot import decode
 from .storage import _check_destination, atomic_state, file_lock
+
+RETRY_INTERVAL = timedelta(minutes=5)
 
 FX = dict(exchange="SPOT", marketSector="Currency", securityType="Cross", domain="FX", unit="Nominal")
 STOCK = dict(exchange="BIST", marketSector="Equity", securityType="Stock", domain="BIST", market="MSPOT",
@@ -61,12 +63,14 @@ def select(rows, key, wanted):
 
 
 def fetch(client, wanted, required):
+    client.details["definition_stage"] = "fields"
     fields = select(decode(client.definition()), "name", FIELDS)
     symbols = {}
     validate(dict(fields=fields, symbols=symbols), set())
     for codes, query in GROUPS:
         subset = wanted.intersection(codes)
         if subset:
+            client.details["definition_stage"] = ",".join(sorted(subset))
             rows = decode(client.definition(dict(query, status="ACTIVE")))
             group = select(rows, "code", subset)
             validate(dict(fields=fields, symbols=group), required & subset)
@@ -78,50 +82,104 @@ def checksum(payload):
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
 
-def save(path, day, status, mapping):
+def save(path, day, status, mapping, retry_at=None):
     payload = dict(day=day, status=status, mapping=mapping)
+    if retry_at is not None:
+        payload["retry_at"] = retry_at.isoformat()
     atomic_state(path, json.dumps(dict(payload=payload, sha256=checksum(payload))).encode())
+
+
+def load_cache(path):
+    if path.stat().st_size > 64_000:
+        raise DashboardError("DEFINITION_ERROR", "Tanım önbelleği boyutu geçersiz")
+    try:
+        obj = decode(path.read_bytes())
+        payload = obj["payload"]
+        if not isinstance(payload, dict) or checksum(payload) != obj["sha256"]:
+            raise ValueError
+        day = payload["day"]
+        status = payload["status"]
+        mapping = payload["mapping"]
+        if date.fromisoformat(day).isoformat() != day or status not in {
+            "verified", "previous", "unavailable", "rejected"
+        }:
+            raise ValueError
+        if "retry_at" in payload:
+            retry_at = datetime.fromisoformat(payload["retry_at"])
+            if retry_at.tzinfo is None or status not in {"previous", "unavailable"}:
+                raise ValueError
+            payload["retry_at"] = retry_at
+    except (DashboardError, KeyError, TypeError, ValueError, RecursionError):
+        raise DashboardError("DEFINITION_ERROR", "Tanım önbelleği bütünlüğü doğrulanamadı") from None
+    if mapping is not None or status in {"verified", "previous"}:
+        try:
+            validate(mapping, set())
+        except DashboardError as exc:
+            raise DashboardError(exc.code, f"Tanım önbelleği geçersiz. {exc}") from None
+    return payload
 
 
 def definitions(client, *, now=None):
     s = client.settings
-    now = now or datetime.now(s.timezone)
-    day = now.date().isoformat()
+    current = datetime.now(s.timezone) if now is None else now
+    current = (current.replace(tzinfo=s.timezone) if current.tzinfo is None
+               else current.astimezone(s.timezone))
+    day = current.date().isoformat()
     required = {i.symbol for i in s.indicators if i.required}
     wanted = {i.symbol for i in s.indicators}
     path = s.outputs.runtime / f"{s.environment}.definitions.json"
     with file_lock(s.outputs.runtime / "definitions.lock"):
-        previous = {}
+        details = client.details
         _check_destination(path)
-        if path.exists():
-            if path.stat().st_size > 64_000:
-                raise DashboardError("DEFINITION_ERROR", "Önbellek boyutu geçersiz")
-            obj = decode(path.read_bytes())
-            if (not isinstance(obj, dict) or not isinstance(obj.get("payload"), dict)
-                    or checksum(obj["payload"]) != obj.get("sha256")):
-                raise DashboardError("DEFINITION_ERROR", "Önbellek doğrulanamadı")
-            previous = obj["payload"]
+        try:
+            previous = load_cache(path) if path.exists() else {}
+        except DashboardError:
+            details.update(definition_cache=True, definitions="invalid_cache")
+            raise
         mapping = previous.get("mapping")
-        if previous.get("day") == day or (mapping and now.time() < s.refresh_time):
-            client.details["definition_cache"] = True
-            client.details["definitions"] = previous.get("status")
+        status = previous.get("status")
+        retry_at = previous.get("retry_at")
+        if status:
+            details["definition_cache_state"] = (
+                "legacy_unavailable" if status == "unavailable" and retry_at is None else status
+            )
+        cooling_down = retry_at is not None and timedelta(0) < retry_at - current <= RETRY_INTERVAL
+        daily_cache = status in {"verified", "previous", "rejected"} and retry_at is None and (
+            previous["day"] == day or current.time() < s.refresh_time
+        )
+        if cooling_down or daily_cache:
+            details.update(definition_cache=True, definitions=status)
+            if cooling_down:
+                details["definition_retry_at"] = retry_at.isoformat()
+            if status == "unavailable":
+                raise DashboardError("DEFINITION_ERROR", "Geçici tanım hatası. Yeniden deneme zamanı bekleniyor")
+            if status == "rejected":
+                raise DashboardError("DEFINITION_ERROR", "Tanım yenilemesi reddedildi. Sonraki günlük yenileme bekleniyor")
             validate(mapping, required)
             return mapping["symbols"]
-        client.details["definition_cache"] = False
-        # Write before the first network call, even on bootstrap or process death.
-        save(path, day, "unavailable", None)
+        details.update(definition_cache=False, definitions="refreshing")
+        # Keep the last complete cache on disk until the attempt has a known result.
         try:
             fresh = fetch(client, wanted, required)
             validate(fresh, required)
         except DashboardError as exc:
-            last = (client.details.get("http") or [{}])[-1].get("status")
-            if not mapping or not (exc.code in {"TIMEOUT", "RATE_LIMIT"}
-                                   or (exc.code == "HTTP_ERROR" and last in TRANSIENT | {None})):
+            details["definition_refresh_error"] = exc.code
+            if exc.transient or exc.code in {"TIMEOUT", "RATE_LIMIT"}:
+                finished = datetime.now(s.timezone) if now is None else current
+                retry_at = finished + RETRY_INTERVAL
+                details["definition_retry_at"] = retry_at.isoformat()
+                # A known rejection remains blocking until a fresh mapping passes validation.
+                can_fallback = status in {"verified", "previous"} and required <= mapping["symbols"].keys()
+                status = "previous" if can_fallback else "unavailable"
+            else:
+                status, retry_at = "rejected", None
+            save(path, day, status, mapping, retry_at)
+            details["definitions"] = status
+            if status != "previous":
                 raise
-            validate(mapping, required)
-            status = "previous"
         else:
-            status, mapping = "verified", fresh
-        save(path, day, status, mapping)
-        client.details["definitions"] = status
+            save(path, day, "verified", fresh)
+            mapping = fresh
+            details["definitions"] = "verified"
+            details.pop("definition_stage", None)
         return mapping["symbols"]

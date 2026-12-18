@@ -162,9 +162,9 @@ class Client:
             except TimeoutError:
                 error = DashboardError("TIMEOUT", "HTTP zaman aşımı")
             except (OSError, http.client.IncompleteRead):
-                error = DashboardError("HTTP_ERROR", "DNS veya ağ hatası")
+                error = DashboardError("HTTP_ERROR", f"{service}: DNS veya ağ hatası", transient=True)
             except (http.client.HTTPException, ValueError):
-                raise DashboardError("HTTP_ERROR", "Geçersiz HTTP") from None
+                raise DashboardError("HTTP_ERROR", f"{service}: Geçersiz HTTP") from None
             else:
                 status = response.status
                 event["status"] = status
@@ -175,7 +175,7 @@ class Client:
                 retryable = status in TRANSIENT
                 code = {401: "AUTH_ERROR", 403: "ACCESS_DENIED", 429: "RATE_LIMIT",
                         204: "NO_DATA"}.get(status, "HTTP_ERROR")
-                error = DashboardError(code, f"{service} HTTP {status}")
+                error = DashboardError(code, f"{service} HTTP {status}", transient=retryable)
             finally:
                 # Also space from completion, even after a timeout or a final 429.
                 if gate:

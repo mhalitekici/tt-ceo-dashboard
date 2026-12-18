@@ -101,7 +101,7 @@ def run(
             message = str(exc) if exc.code in {
                 "MISSING_REQUIRED_DATA", "INVALID_VALUE", "CREDENTIAL_ERROR", "DEFINITION_ERROR",
                 "AUTH_ERROR", "ACCESS_DENIED", "NO_DATA", "RATE_LIMIT", "TIMEOUT", "HTTP_ERROR",
-                "TLS_ERROR", "JSON_PARSE_ERROR", "SIZE_LIMIT"
+                "TLS_ERROR", "JSON_PARSE_ERROR", "SIZE_LIMIT", "LOCKED"
             } else exc.code
             record.update(status="failed", output_code=exc.code, error_message=message)
         except (OSError, UnicodeError, csv.Error):
